@@ -17,18 +17,19 @@ app.get('/', (c) => {
     <section id="overlay" class="overlay">
       <div class="overlay-box">
         <h1 id="overlay-title">AFTER HOURS</h1>
-        <p id="overlay-text">The mall closed hours ago. The doors are locked.
-Something in the dark is still awake, and it is keeping time.
-
-Find 3 keycards to unlock the exit gate.
-Hide in lockers when it gets close. Keep your flashlight charged.
-
-WASD / arrows: move    SHIFT: run    F: flashlight    E: hide / leave locker</p>
+        <p id="overlay-text"></p>
+        <div id="pov-choice" class="pov-choice">
+          <p class="pov-label">CHOOSE YOUR VIEW</p>
+          <div class="pov-buttons">
+            <button id="pov-first" type="button" class="pov-btn selected" aria-pressed="true">FIRST PERSON</button>
+            <button id="pov-top" type="button" class="pov-btn" aria-pressed="false">TOP-DOWN</button>
+          </div>
+        </div>
         <button id="overlay-btn" type="button">Start</button>
       </div>
     </section>
   </main>
-  <script src="/static/game.js"></script>
+  <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>`)
 })

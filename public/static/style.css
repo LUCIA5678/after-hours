@@ -76,3 +76,48 @@ html, body {
 #overlay-btn:hover {
   background: #3a0a0a;
 }
+
+#pov-choice {
+  margin: 0 0 24px;
+}
+
+#pov-choice.hidden {
+  display: none;
+}
+
+.pov-label {
+  margin: 0 0 12px;
+  font-size: 13px;
+  letter-spacing: 3px;
+  color: #8f8a80;
+}
+
+.pov-buttons {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+}
+
+.pov-btn {
+  font-family: "Courier New", monospace;
+  font-size: 14px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  padding: 10px 18px;
+  background: #0d0a10;
+  color: #9d9789;
+  border: 1px solid #4a3a3a;
+  cursor: pointer;
+}
+
+.pov-btn.selected {
+  color: #e8c35a;
+  border-color: #c8201c;
+  background: #2a0a0a;
+}
+
+.pov-btn:focus-visible,
+#overlay-btn:focus-visible {
+  outline: 2px solid #e8c35a;
+  outline-offset: 3px;
+}
