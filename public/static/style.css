@@ -1,1 +1,78 @@
 h1 { font-family: Arial, Helvetica, sans-serif; }
+/* ---- After Hours ---- */
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #050407;
+  overflow: hidden;
+  font-family: "Courier New", monospace;
+  color: #d8d2c4;
+}
+
+#game-stage {
+  position: fixed;
+  inset: 0;
+}
+
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: crosshair;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 2, 6, 0.9);
+  z-index: 10;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay-box {
+  max-width: 560px;
+  padding: 32px 36px;
+  text-align: center;
+  border: 1px solid #2a2530;
+  background: rgba(10, 8, 14, 0.9);
+  box-shadow: 0 0 60px rgba(120, 0, 0, 0.25);
+}
+
+.overlay-box h1 {
+  margin: 0 0 18px;
+  font-family: "Courier New", monospace;
+  font-size: 44px;
+  letter-spacing: 6px;
+  color: #c8201c;
+  text-shadow: 0 0 18px rgba(200, 32, 28, 0.6);
+}
+
+#overlay-text {
+  white-space: pre-line;
+  line-height: 1.6;
+  font-size: 15px;
+  color: #bdb6a6;
+  margin: 0 0 24px;
+}
+
+#overlay-btn {
+  font-family: "Courier New", monospace;
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 3px;
+  padding: 12px 34px;
+  background: #1a0606;
+  color: #e8c35a;
+  border: 1px solid #c8201c;
+  cursor: pointer;
+}
+
+#overlay-btn:hover {
+  background: #3a0a0a;
+}
