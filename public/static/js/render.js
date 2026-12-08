@@ -1,5 +1,7 @@
 // Rendering: top-down view, first-person raycaster, HUD, jumpscares and the attack sequence.
-import { G, TILE, BEAM_RANGE, BEAM_HALF, clamp, centerPx, tileAt, lightAt, fmtTime } from './state.js';
+import {
+  G, TILE, BEAM_RANGE, BEAM_HALF, HACK_TIME, clamp, centerPx, tileAt, lightAt, fmtTime, nearestTerminal,
+} from './state.js';
 import { isSolidChar } from './levels.js';
 import { renderMonkeySprite, drawMonkeyEyes, SPR, SPR_C } from './monkey-art.js';
 
@@ -25,6 +27,15 @@ let bw = 1;
 let bh = 1;
 let zBuf = new Float32Array(1);
 const signCache = {};
+let nowT = 0; // frame time, drives the blinking terminal screens
+
+// Per-floor look: tile colours for the top-down view and [r,g,b] for the first-person floor
+const FLOOR_STYLE = {
+  marble: { tiles: ['#2d2b35', '#27252e'], seam: 'rgba(0,0,0,0.35)', rgb: [42, 40, 48], rgbB: [50, 48, 58] },
+  tile: { tiles: ['#3a3d40', '#2f3235'], seam: 'rgba(0,0,0,0.5)', rgb: [46, 50, 52], rgbB: [38, 42, 44] },
+  concrete: { tiles: ['#2b2b2b', '#262626'], seam: 'rgba(0,0,0,0.45)', rgb: [40, 40, 40], rgbB: [33, 33, 33] },
+  metal: { tiles: ['#1f2b2e', '#1a2427'], seam: 'rgba(90,130,130,0.3)', rgb: [30, 42, 44], rgbB: [23, 34, 36] },
+};
 
 export function resizeRender(W, H) {
   maskCanvas.width = W;
@@ -116,9 +127,10 @@ function drawTile(ctx, ch, x, y, c, r, view) {
     ctx.fillRect(x, y, TILE, 4);
     return;
   }
-  ctx.fillStyle = (c + r) % 2 ? '#24222b' : '#201e26';
+  const fs = FLOOR_STYLE[G.level.floor] || FLOOR_STYLE.marble;
+  ctx.fillStyle = (c + r) % 2 ? fs.tiles[0] : fs.tiles[1];
   ctx.fillRect(x, y, TILE, TILE);
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.strokeStyle = fs.seam;
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
   const mx = x + TILE / 2;
@@ -172,6 +184,28 @@ function drawTile(ctx, ch, x, y, c, r, view) {
       }
       break;
     }
+    case 'B':
+      ctx.fillStyle = '#6b4a2e';
+      ctx.fillRect(x + 3, y + 10, TILE - 6, 12);
+      ctx.fillStyle = '#8a6240';
+      ctx.fillRect(x + 3, y + 10, TILE - 6, 3);
+      ctx.fillStyle = '#3a2a1a';
+      ctx.fillRect(x + 5, y + 22, 3, 6);
+      ctx.fillRect(x + TILE - 8, y + 22, 3, 6);
+      break;
+    case 'X':
+    case 'x': {
+      // Security terminal: a dark console with a screen. Amber and blinking until hacked, green after.
+      const hacked = ch === 'x';
+      ctx.fillStyle = '#2a2a33';
+      ctx.fillRect(x + 4, y + 6, TILE - 8, TILE - 12);
+      const glow = 0.55 + 0.45 * Math.sin(nowT * 0.006 + c * 0.7 + r);
+      ctx.fillStyle = hacked ? 'rgba(90,230,140,0.85)' : 'rgba(255,170,40,' + glow + ')';
+      ctx.fillRect(x + 7, y + 9, TILE - 14, TILE - 20);
+      ctx.fillStyle = '#15151b';
+      ctx.fillRect(x + 6, y + TILE - 9, TILE - 12, 3);
+      break;
+    }
     case 'Q':
       circle(ctx, mx, my + 1, 11, 'rgba(0,0,0,0.35)');
       circle(ctx, mx, my, 10, '#6e6e78');
@@ -223,22 +257,19 @@ function drawTile(ctx, ch, x, y, c, r, view) {
 }
 
 function drawWorldItems(ctx, t) {
-  for (const k of G.keyItems) {
-    if (k.taken) continue;
-    const x = k.x - G.camX;
-    const y = k.y - G.camY;
-    const pulse = 0.5 + 0.5 * Math.sin(t * 0.005);
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, 22);
-    glow.addColorStop(0, 'rgba(255,210,90,' + (0.35 + pulse * 0.25) + ')');
-    glow.addColorStop(1, 'rgba(255,210,90,0)');
+  // Unhacked terminals get a soft amber pulse so they can be spotted in the dark
+  for (const term of G.terminals) {
+    if (term.hacked) continue;
+    const x = term.x - G.camX;
+    const y = term.y - G.camY;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.005 + term.c);
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 26);
+    glow.addColorStop(0, 'rgba(255,170,40,' + (0.22 + pulse * 0.2) + ')');
+    glow.addColorStop(1, 'rgba(255,170,40,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(x, y, 22, 0, Math.PI * 2);
+    ctx.arc(x, y, 26, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#d9b44a';
-    ctx.fillRect(x - 6, y - 8, 12, 16);
-    ctx.fillStyle = '#5a4010';
-    ctx.fillRect(x - 6, y - 3, 12, 3);
   }
   for (const b of G.batteryItems) {
     if (b.taken) continue;
@@ -339,6 +370,7 @@ function drawBeamTint(ctx) {
 }
 
 export function renderTop(ctx, t) {
+  nowT = t;
   const W = G.W;
   const H = G.H;
   const p = G.player;
@@ -358,6 +390,16 @@ export function renderTop(ctx, t) {
     }
   }
   drawWorldItems(ctx, t);
+
+  // Progress ring while hacking a terminal
+  if (G.hackFocus) {
+    const frac = clamp(G.hackFocus.progress / HACK_TIME, 0, 1);
+    ctx.strokeStyle = '#7dffb0';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(G.hackFocus.x - G.camX, G.hackFocus.y - G.camY, 24, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.stroke();
+  }
 
   const sx = m.x - G.camX;
   const sy = m.y - G.camY;
@@ -440,6 +482,21 @@ function wallColor(ch, u, v, c, r) {
       if (v > 0.4 && v < 0.5) set(200, 30, 30);
       return;
     }
+    case 'B':
+      if (v > 0.6) set(70, 48, 30);
+      else set(120, 88, 56);
+      return;
+    case 'X':
+    case 'x': {
+      const on = u > 0.28 && u < 0.72 && v > 0.3 && v < 0.62;
+      if (!on) set(40, 40, 46);
+      else if (ch === 'x') set(90, 230, 140);
+      else {
+        const k = 0.6 + 0.4 * Math.sin(nowT * 0.006 + c);
+        set(255 * k, 170 * k, 40 * k);
+      }
+      return;
+    }
     case 'g':
       set(40, 110, 80);
       return;
@@ -449,7 +506,8 @@ function wallColor(ch, u, v, c, r) {
       if (v % 0.25 < 0.02) k = 0.55;
       if (u < 0.03 || u > 0.97) k *= 0.7;
       const n = 0.94 + ((hash(c * 3 + Math.floor(u * 8), r * 5 + Math.floor(v * 6)) % 17) / 17) * 0.12;
-      set(58 * k * n, 57 * k * n, 70 * k * n);
+      const base = G.level.kind === 'facility' ? [66, 62, 52] : [58, 57, 70];
+      set(base[0] * k * n, base[1] * k * n, base[2] * k * n);
     }
   }
 }
@@ -520,7 +578,6 @@ function drawFirstItems(ctx, t, dirX, dirY) {
   const H = G.H;
   const pulse = 0.5 + 0.5 * Math.sin(t * 0.005);
   const list = [];
-  for (const k of G.keyItems) if (!k.taken) list.push([k, 'key']);
   for (const b of G.batteryItems) if (!b.taken) list.push([b, 'battery']);
   for (const [it, kind] of list) {
     const rx = (it.x - p.x) / TILE;
@@ -537,20 +594,15 @@ function drawFirstItems(ctx, t, dirX, dirY) {
     const size = Math.min(40, 0.32 * ppt);
     const glowR = size * 1.6;
     const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowR);
-    const col = kind === 'key' ? '255,210,90' : '90,255,140';
+    const col = kind === 'battery' ? '90,255,140' : '255,210,90';
     gr.addColorStop(0, 'rgba(' + col + ',' + (0.35 + pulse * 0.25) + ')');
     gr.addColorStop(1, 'rgba(' + col + ',0)');
     ctx.fillStyle = gr;
     ctx.beginPath();
     ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
     ctx.fill();
-    if (kind === 'key') {
-      ctx.fillStyle = '#d9b44a';
-      ctx.fillRect(sx - size * 0.3, sy - size * 0.45, size * 0.6, size * 0.9);
-    } else {
-      ctx.fillStyle = '#3fbf5a';
-      ctx.fillRect(sx - size * 0.25, sy - size * 0.4, size * 0.5, size * 0.8);
-    }
+    ctx.fillStyle = '#3fbf5a';
+    ctx.fillRect(sx - size * 0.25, sy - size * 0.4, size * 0.5, size * 0.8);
   }
 }
 
@@ -571,6 +623,8 @@ export function renderFirst(ctx, t) {
   const horizon = bh / 2;
   const img = bctx.createImageData(bw, bh);
   const d = img.data;
+  const fs = FLOOR_STYLE[G.level.floor] || FLOOR_STYLE.marble;
+  nowT = t;
 
   // Floor and ceiling
   for (let y = 0; y < bh; y++) {
@@ -589,9 +643,9 @@ export function renderFirst(ctx, t) {
       const fx = wx - cx;
       const fy = wy - cy;
       if (floorRow) {
-        const k = (cx + cy) & 1 ? 1.2 : 1;
-        if (fx < 0.03 || fy < 0.03) set(24 * k, 23 * k, 28 * k);
-        else set(40 * k, 38 * k, 46 * k);
+        const base = (cx + cy) & 1 ? fs.rgbB : fs.rgb;
+        const k = fx < 0.03 || fy < 0.03 ? 0.5 : 1;
+        set(base[0] * k, base[1] * k, base[2] * k);
       } else if (fx < 0.04 || fy < 0.04) {
         set(22, 21, 28);
       } else {
@@ -737,6 +791,8 @@ export function renderVignette(ctx, t) {
 function currentHint() {
   const p = G.player;
   if (p.hidden) return '[E] Come out of the locker';
+  if (G.hackFocus) return 'HACKING... keep holding E';
+  if (nearestTerminal()) return '[HOLD E] Hack security terminal (' + G.hacked + '/' + G.level.needed + ')';
   const pc = Math.floor(p.x / TILE);
   const pr = Math.floor(p.y / TILE);
   for (let dr = -1; dr <= 1; dr++) {
@@ -745,7 +801,7 @@ function currentHint() {
     }
   }
   if (!G.gateOpen && Math.hypot(centerPx(G.gate.c) - p.x, centerPx(G.gate.r) - p.y) < 110) {
-    return 'EXIT GATE LOCKED. Find all ' + G.level.keysNeeded + ' keycards.';
+    return 'EXIT LOCKED. Hack ' + (G.level.needed - G.hacked) + ' more terminal(s).';
   }
   return '';
 }
@@ -783,7 +839,7 @@ export function renderHUD(ctx, t) {
   ctx.fillRect(14, panelY, 240, 122);
   ctx.font = 'bold 13px "Courier New", monospace';
   ctx.fillStyle = '#e8c35a';
-  ctx.fillText('KEYCARDS ' + G.keysHeld + '/' + L.keysNeeded, 26, panelY + 18);
+  ctx.fillText('TERMINALS ' + G.hacked + '/' + L.needed, 26, panelY + 18);
   ctx.fillStyle = G.flashOn ? '#d8d2c4' : '#776f62';
   ctx.fillText('FLASHLIGHT ' + (G.flashOn ? 'ON' : 'OFF') + ' [F]', 26, panelY + 40);
   ctx.font = '11px "Courier New", monospace';
@@ -823,6 +879,15 @@ export function renderHUD(ctx, t) {
     ctx.textAlign = 'center';
     ctx.fillText(hint, W / 2, H - 48);
     ctx.textAlign = 'left';
+  }
+
+  // Hacking progress bar
+  if (G.hackFocus) {
+    const frac = clamp(G.hackFocus.progress / HACK_TIME, 0, 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(W / 2 - 122, H - 96, 244, 14);
+    ctx.fillStyle = '#7dffb0';
+    ctx.fillRect(W / 2 - 120, H - 94, 240 * frac, 10);
   }
 
   // Messages

@@ -1,7 +1,7 @@
 // Entry point: game flow, input, level loading, and the frame loop.
 import {
-  G, input, mouse, flags, TILE, PLAYER_HW, MONKEY_HW, WALK, RUN,
-  rand, clamp, showMsg, centerPx, tileAt, solidAt, moveBody, fmtTime,
+  G, input, mouse, flags, TILE, PLAYER_HW, MONKEY_HW, WALK, RUN, HACK_TIME,
+  rand, clamp, showMsg, centerPx, tileAt, solidAt, moveBody, fmtTime, nearestTerminal,
 } from './state.js';
 import { LEVEL_DEFS, getLevel } from './levels.js';
 import { updateMonkey, startScare, die } from './ai.js';
@@ -15,7 +15,7 @@ const KEYMAP = {
   w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
   a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right',
 };
-const CONTROLS = 'WASD / arrows: move (first person: A/D turn)   SHIFT: run\nF: flashlight   E: hide / leave locker   V: switch view';
+const CONTROLS = 'WASD / arrows: move (first person: A/D turn)   SHIFT: run\nF: flashlight   E: hide / leave locker   HOLD E: hack terminal   V: switch view';
 
 // ------------------------------------------------------------------
 // DOM
@@ -67,11 +67,15 @@ function loadLevel(index) {
   G.level = L;
   G.grid = L.grid.map((row) => row.split(''));
   G.lamps = L.lights.map((l) => ({ c: l.c, r: l.r, on: true, k: 1, timer: rand(1, 6) }));
-  G.keyItems = L.keys.map((k) => ({ x: centerPx(k.c), y: centerPx(k.r), taken: false }));
+  G.terminals = L.terminals.map((t) => ({
+    c: t.c, r: t.r, x: centerPx(t.c), y: centerPx(t.r), hacked: false, progress: 0,
+  }));
+  G.hacked = 0;
+  G.hackFocus = null;
+  G.hackTick = 0;
   G.batteryItems = L.batteries.map((b) => ({ x: centerPx(b.c), y: centerPx(b.r), taken: false }));
   G.gate = { c: L.gate.c, r: L.gate.r };
   G.gateOpen = false;
-  G.keysHeld = 0;
   G.battery = 100;
   G.flashOn = true;
   G.lit = true;
@@ -135,6 +139,7 @@ function retryLevel() {
 function levelWon() {
   if (G.phase !== 'play') return;
   audio.musicBox();
+  G.hackFocus = null;
   const i = G.levelIndex;
   const L = G.level;
   if (i + 1 < LEVEL_DEFS.length) {
@@ -223,9 +228,53 @@ function interact() {
   showMsg('Nothing to hide in here.', 1.5);
 }
 
+// Hacking: hold E beside a terminal. You stand still while the progress fills.
+function completeHack(t) {
+  t.hacked = true;
+  t.progress = 0;
+  G.hackFocus = null;
+  G.grid[t.r][t.c] = 'x';
+  G.hacked++;
+  audio.clang(0.5, false);
+  if (G.hacked >= G.level.needed) {
+    G.grid[G.gate.r][G.gate.c] = 'g';
+    G.gateOpen = true;
+    showMsg('Terminal ' + G.hacked + ' hacked. The exit gate is open. GET OUT!', 4);
+  } else {
+    showMsg('Terminal ' + G.hacked + '/' + G.level.needed + ' hacked.', 2.5);
+  }
+}
+
+function updateHacking(dt) {
+  const p = G.player;
+  const t = p.hidden || !input.use ? null : nearestTerminal();
+  if (!t) {
+    if (G.hackFocus) G.hackFocus.progress = 0;
+    G.hackFocus = null;
+    return;
+  }
+  G.hackFocus = t;
+  t.progress += dt;
+  // The keyboard clatter carries: the monkey hears it and drifts toward the terminal
+  G.hackTick -= dt;
+  if (G.hackTick <= 0) {
+    G.hackTick = 0.8;
+    audio.clang(0.12, false);
+    const m = G.monkey;
+    if (m.state === 'patrol' && Math.hypot(m.x - t.x, m.y - t.y) < 360) {
+      m.state = 'search';
+      m.lastSeenX = t.x;
+      m.lastSeenY = t.y;
+      m.searchT = 5;
+      m.path = [];
+    }
+  }
+  if (t.progress >= HACK_TIME) completeHack(t);
+}
+
 function updatePlayer(dt) {
   const p = G.player;
-  if (p.hidden) {
+  if (p.hidden || G.hackFocus) {
     p.sprinting = false;
     return;
   }
@@ -288,20 +337,6 @@ function updatePlayer(dt) {
 
   if (flashActive()) G.battery = Math.max(0, G.battery - 1.4 * dt);
 
-  for (const k of G.keyItems) {
-    if (!k.taken && Math.hypot(k.x - p.x, k.y - p.y) < 26) {
-      k.taken = true;
-      G.keysHeld++;
-      audio.clang(0.2, false);
-      if (G.keysHeld >= G.level.keysNeeded) {
-        G.grid[G.gate.r][G.gate.c] = 'g';
-        G.gateOpen = true;
-        showMsg('The exit gate unlocked! Get to the EXIT!', 4);
-      } else {
-        showMsg('Keycard ' + G.keysHeld + '/' + G.level.keysNeeded + ' found.', 2.5);
-      }
-    }
-  }
   for (const b of G.batteryItems) {
     if (!b.taken && Math.hypot(b.x - p.x, b.y - p.y) < 26) {
       b.taken = true;
@@ -381,7 +416,7 @@ function update(dt) {
 
   if (flags.e) {
     flags.e = false;
-    interact();
+    if (!nearestTerminal()) interact();
   }
   if (flags.f) {
     flags.f = false;
@@ -397,6 +432,7 @@ function update(dt) {
     showMsg(G.pov === 'first' ? 'First-person view. Click the view to use mouse look.' : 'Top-down view.', 2);
   }
 
+  updateHacking(dt);
   updatePlayer(dt);
   if (G.phase !== 'play') return;
 
@@ -481,6 +517,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
   if (k === 'shift') input.sprint = true;
+  if (k === 'e') input.use = true;
   if (e.repeat) return;
   if (k === 'e') flags.e = true;
   if (k === 'f') flags.f = true;
@@ -495,6 +532,7 @@ window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
   if (KEYMAP[k]) input[KEYMAP[k]] = false;
   if (k === 'shift') input.sprint = false;
+  if (k === 'e') input.use = false;
 });
 
 window.addEventListener('blur', () => {
@@ -547,7 +585,7 @@ G.phase = 'menu';
 showOverlay(
   'AFTER HOURS',
   'The mall closed hours ago. The shutters are down.\nSomething in the dark is still awake, and it is keeping time.\n\n' +
-    'Find the keycards to unlock the exit gate on each floor.\nHide in lockers when it gets close. Keep your flashlight charged.\n\n' + CONTROLS,
+    'Hack the security terminals to unlock the exit gate on each floor.\nHide in lockers when it gets close. Keep your flashlight charged.\n\n' + CONTROLS,
   'Start',
   startGame,
   true

@@ -12,7 +12,8 @@ export const PATROL = 75;
 export const FOV = Math.PI / 3;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-export const input = { up: false, down: false, left: false, right: false, sprint: false };
+export const input = { up: false, down: false, left: false, right: false, sprint: false, use: false };
+export const HACK_TIME = 2.6; // seconds of holding E beside a terminal
 export const mouse = { x: 0, y: 0, moved: false, dx: 0 };
 // One-shot key presses, consumed by the update loop
 export const flags = { e: false, f: false, v: false };
@@ -26,7 +27,10 @@ export const G = {
   level: null,
   grid: [],
   lamps: [],
-  keyItems: [],
+  terminals: [],
+  hacked: 0,
+  hackFocus: null, // the terminal being hacked right now
+  hackTick: 0,
   batteryItems: [],
   signBoxes: {},
   gate: { c: 0, r: 0 },
@@ -35,7 +39,6 @@ export const G = {
   monkey: null,
   flashOn: true,
   battery: 100,
-  keysHeld: 0,
   elapsed: 0,
   lit: true,
   shake: 0,
@@ -65,6 +68,22 @@ export function fmtTime(s) {
   const m = Math.floor(s / 60);
   const sec = Math.floor(s % 60);
   return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+}
+
+// The unhacked terminal close enough to use, or null
+export function nearestTerminal() {
+  const p = G.player;
+  let best = null;
+  let bestD = 56;
+  for (const t of G.terminals) {
+    if (t.hacked) continue;
+    const d = Math.hypot(t.x - p.x, t.y - p.y);
+    if (d < bestD) {
+      bestD = d;
+      best = t;
+    }
+  }
+  return best;
 }
 
 export function showMsg(text, t) {

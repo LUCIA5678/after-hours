@@ -1,29 +1,39 @@
-// Procedural mall levels.
+// Procedural levels.
 //
-// Each level is generated from a fixed seed and then validated: every keycard,
-// battery, the exit gate and both spawn points must be reachable on foot.
-// If a layout fails, the generator tries the next variation automatically.
+// Two kinds of level:
+//   'mall'     a concourse with store fronts (signs 1..9, shops along the edges)
+//   'facility' rooms joined by corridors, under the mall
+//
+// Goal on every level: hack security terminals (hold E next to one) until enough are
+// done to open the exit gate, then reach the gate. Hunted by the monkey the whole time.
+//
+// Each level is generated from a fixed seed and then validated: the player spawn,
+// every battery pack, the monkey spawn, the gate approach and every terminal must be
+// reachable on foot. If a layout fails, the generator tries the next variation.
 //
 // Tile legend:
 //   '#' wall           '.' floor          'D' store doorway (walkable)
 //   '1'..'9' store sign (solid, shows the store name)
 //   'S' shelf  'L' locker (hide)  'T' table  'P' planter  'F' fountain
-//   'M' mannequin  'C' counter  'E' escalator  'G' exit gate (closed)
-//   'Q' pillar
-//   'g' exit gate (open, set at runtime)
+//   'M' mannequin  'C' counter/desk  'E' escalator  'B' bench  'Q' pillar
+//   'X' security terminal (hack it)   'G' exit gate (closed)
+//   'x' hacked terminal, 'g' exit gate open (both set at runtime)
 
 export const LEVEL_DEFS = [
   {
     name: 'THE CONCOURSE',
     time: '9:40 PM',
-    intro: 'The shutters are down. The atrium lights hum, flicker, and go out.\nFind the three keycards to open the exit gate.',
+    kind: 'mall',
+    intro: 'The shutters are down. The atrium lights hum, flicker, and go out.\nHack three of the four security terminals to open the exit gate.',
     seed: 11,
     cols: 44,
     rows: 24,
     top: 4,
     bottom: 4,
+    floor: 'marble',
     decor: 'fountain',
-    keys: 3,
+    terminals: 4,
+    needed: 3,
     batteries: 3,
     lampStep: 9,
     speed: 1.0,
@@ -32,14 +42,17 @@ export const LEVEL_DEFS = [
   {
     name: 'THE FOOD COURT',
     time: '10:25 PM',
-    intro: 'The grills are still warm. Chairs are stacked on the tables.\nSomething moved behind the counter, and it was not you.',
+    kind: 'mall',
+    intro: 'The grills are still warm. Chairs are stacked on the tables.\nSomething moved behind the counter, and it was not you. Hack three terminals.',
     seed: 27,
     cols: 50,
     rows: 26,
     top: 5,
     bottom: 4,
+    floor: 'tile',
     decor: 'foodcourt',
-    keys: 3,
+    terminals: 4,
+    needed: 3,
     batteries: 3,
     lampStep: 11,
     speed: 1.12,
@@ -48,22 +61,60 @@ export const LEVEL_DEFS = [
   {
     name: 'THE STOCKROOM',
     time: '11:50 PM',
-    intro: 'Below the mall. Shelves reach the ceiling and the elevators are dead.\nThe loading dock door does not open from this side. Something down here knows the way.',
+    kind: 'mall',
+    intro: 'Below the mall. Shelves reach the ceiling and the elevators are dead.\nThe loading dock door does not open from this side. Hack three terminals to open it.',
     seed: 41,
     cols: 40,
     rows: 22,
     top: 3,
     bottom: 3,
+    floor: 'concrete',
     decor: 'stockroom',
-    keys: 3,
+    terminals: 4,
+    needed: 3,
     batteries: 3,
     lampStep: 15,
-    speed: 1.25,
+    speed: 1.2,
     stores: ['RECEIVING', 'STOCK OFFICE', 'MAINTENANCE', 'SECURITY', 'FREIGHT', 'COLD STORAGE'],
+  },
+  {
+    name: 'THE GRAND MALL',
+    time: '12:30 AM',
+    kind: 'mall',
+    intro: 'The biggest atrium in the city, built to be heard from every store.\nThree fountains are dry. Something is still splashing in them. Hack four of six terminals.',
+    seed: 53,
+    cols: 72,
+    rows: 36,
+    top: 5,
+    bottom: 4,
+    floor: 'marble',
+    decor: 'grand',
+    terminals: 6,
+    needed: 4,
+    batteries: 4,
+    lampStep: 10,
+    speed: 1.22,
+    stores: ['NORTH WING', 'SPORTS DEPOT', 'BOOK NOOK', 'JEWEL BOX', 'BAGEL BROS', 'VIDEO RENTAL', 'ICE CREAM ISLAND', 'SHOE CITY', 'TEA HOUSE'],
+  },
+  {
+    name: 'THE FACILITY',
+    time: '1:15 AM',
+    kind: 'facility',
+    intro: 'Under the mall is a corridor that was never on any map. Every door was sealed by someone who expected to come back.\nHack four terminals to open the sealed exit. Do not stop moving.',
+    seed: 67,
+    cols: 60,
+    rows: 34,
+    rooms: 14,
+    floor: 'metal',
+    terminals: 5,
+    needed: 4,
+    batteries: 4,
+    speed: 1.35,
   },
 ];
 
-const SOLID = new Set(['#', 'S', 'L', 'T', 'P', 'F', 'M', 'C', 'E', 'G', 'Q']);
+const SOLID = new Set(['#', 'S', 'L', 'T', 'P', 'F', 'M', 'C', 'E', 'G', 'Q', 'B', 'X', 'x']);
+const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export function isSolidChar(ch) {
   return SOLID.has(ch) || (ch >= '1' && ch <= '9');
@@ -79,6 +130,13 @@ function mulberry32(seed) {
   };
 }
 
+function shuffle(arr, rnd) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+
 function reachable(g, start) {
   const H = g.length;
   const W = g[0].length;
@@ -86,7 +144,7 @@ function reachable(g, start) {
   const queue = [start];
   while (queue.length) {
     const { c, r } = queue.pop();
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [dc, dr] of DIRS4) {
       const nc = c + dc;
       const nr = r + dr;
       if (nc < 0 || nr < 0 || nc >= W || nr >= H) continue;
@@ -99,8 +157,60 @@ function reachable(g, start) {
   return seen;
 }
 
-function generate(def, seed) {
-  const rnd = mulberry32(seed);
+// Shared tail for every level: spawns, batteries, and the reachability checks.
+function finish(def, g, o) {
+  const H = g.length;
+  const W = g[0].length;
+  const { rnd, player, monkey, gate, terminals, lights, signs } = o;
+  g[player.r][player.c] = '.';
+  g[monkey.r][monkey.c] = '.';
+
+  // Battery packs on random floor cells, spread apart
+  const cand = [];
+  for (let r = 1; r < H - 1; r++) {
+    for (let c = 1; c < W - 1; c++) {
+      if (g[r][c] === '.' && Math.max(Math.abs(c - player.c), Math.abs(r - player.r)) > 4) cand.push({ c, r });
+    }
+  }
+  shuffle(cand, rnd);
+  const batteries = [];
+  for (const p of cand) {
+    if (batteries.length >= def.batteries) break;
+    if (batteries.every((q) => Math.max(Math.abs(q.c - p.c), Math.abs(q.r - p.r)) >= 4)) batteries.push(p);
+  }
+
+  if (batteries.length < def.batteries || terminals.length < def.terminals) return null;
+  const seen = reachable(g, player);
+  const ok = (p) => seen.has(p.c + ',' + p.r);
+  if (!batteries.every(ok) || !ok(monkey) || !ok({ c: gate.c - 1, r: gate.r })) return null;
+  // Each terminal needs a walkable side the player can stand on
+  if (!terminals.every((t) => DIRS4.some(([dc, dr]) => ok({ c: t.c + dc, r: t.r + dr })))) return null;
+
+  return {
+    name: def.name,
+    time: def.time,
+    intro: def.intro,
+    kind: def.kind,
+    floor: def.floor,
+    W,
+    H,
+    grid: g.map((row) => row.join('')),
+    signs,
+    player,
+    monkey,
+    terminals,
+    batteries,
+    gate,
+    lights,
+    speed: def.speed,
+    needed: def.needed,
+  };
+}
+
+// ------------------------------------------------------------------
+// MALL
+// ------------------------------------------------------------------
+function generateMall(def, rnd) {
   const W = def.cols;
   const H = def.rows;
   const g = Array.from({ length: H }, () => Array(W).fill('#'));
@@ -170,8 +280,7 @@ function generate(def, seed) {
       if (put(ch, p.c, p.r)) placed++;
     }
   };
-
-  // Place a w x h cluster (planter, kiosk, fountain...) on open floor, up to n times
+  // Place a w x h cluster (planter, kiosk, bench...) on open floor, up to n times
   const clusters = (ch, w, h, n) => {
     let placed = 0;
     for (let tries = 0; tries < 300 && placed < n; tries++) {
@@ -182,6 +291,18 @@ function generate(def, seed) {
   // A row of pillars, spaced so the lanes between them stay open
   const columns = (rows) => {
     for (const r of rows) for (let c = 9; c <= W - 10; c += 8) put('Q', c, r);
+  };
+  // Security terminals on open floor with a walkable side, spread apart
+  const terminals = [];
+  const scatterTerminals = (n) => {
+    for (let tries = 0; tries < 1000 && terminals.length < n; tries++) {
+      const p = randCell();
+      if (!decorOK(p.c, p.r)) continue;
+      if (terminals.some((q) => Math.max(Math.abs(q.c - p.c), Math.abs(q.r - p.r)) < 7)) continue;
+      if (!DIRS4.some(([dc, dr]) => g[p.r + dr][p.c + dc] === '.')) continue;
+      g[p.r][p.c] = 'X';
+      terminals.push({ c: p.c, r: p.r });
+    }
   };
   const cx = Math.floor(W / 2);
 
@@ -194,18 +315,35 @@ function generate(def, seed) {
     clusters('C', 3, 1, 7); // information kiosks
     clusters('Q', 1, 1, 9); // loose pillars
     clusters('P', 1, 1, 12); // single potted plants
-    clusters('T', 2, 2, 4); // benches and tables
+    clusters('T', 2, 2, 4); // tables
+    clusters('B', 2, 1, 4); // benches
     scatter('M', 4);
   } else if (def.decor === 'foodcourt') {
     clusters('T', 2, 2, 11); // food court tables
     clusters('C', 3, 1, 6); // counters
-    clusters('P', 2, 2, 4); // more planters
+    clusters('B', 2, 1, 4); // benches
+    clusters('P', 2, 2, 4); // planters
     block('F', cx - 1, midR - 1, 3, 3); // small fountain
     columns([concT + 2, concB - 2]);
-    clusters('P', 2, 2, 9); // planters
-    clusters('P', 1, 1, 6); // single potted plants
+    clusters('P', 2, 2, 9);
+    clusters('P', 1, 1, 6);
     scatter('M', 4);
+  } else if (def.decor === 'grand') {
+    block('F', cx - 2, midR - 2, 4, 4); // centre fountain
+    block('F', Math.floor(W * 0.25) - 1, midR - 1, 2, 2); // side fountains
+    block('F', Math.floor(W * 0.75) - 1, midR - 1, 2, 2);
+    block('E', 8, concT + 2, 2, 1);
+    block('E', W - 12, concB - 2, 2, 1);
+    columns([concT + 3, concB - 3]);
+    clusters('P', 2, 2, 22);
+    clusters('C', 3, 1, 8);
+    clusters('B', 2, 1, 10);
+    clusters('T', 2, 2, 8);
+    clusters('Q', 1, 1, 12);
+    clusters('P', 1, 1, 14);
+    scatter('M', 6);
   } else {
+    // stockroom: shelf aisles
     for (let r = concT + 2; r <= concB - 2; r += 3) {
       for (let c = 7; c <= W - 10; c++) if (c % 6 !== 0) put('S', c, r);
     }
@@ -216,71 +354,127 @@ function generate(def, seed) {
     scatter('L', 6);
   }
 
-  // Spawn points, forced to floor
-  const player = { c: 2, r: midR };
-  const monkey = { c: Math.floor(W * 0.7), r: concB - 1 };
-  g[player.r][player.c] = '.';
-  g[monkey.r][monkey.c] = '.';
+  scatterTerminals(def.terminals);
 
-  // Lamps only along the middle of the concourse, so most of the mall is dark
+  // Store fronts light up, plus a line of ceiling lights down the middle of the concourse
   const lights = [...storeLamps];
   for (let c = def.lampStep; c < W - 4; c += def.lampStep) {
     if (g[midR][c] === '.') lights.push({ c, r: midR });
   }
 
-  // Keys and batteries on random floor cells, spread apart
-  const cand = [];
-  for (let r = 1; r < H - 1; r++) {
-    for (let c = 1; c < W - 6; c++) {
-      if (g[r][c] === '.' && Math.max(Math.abs(c - player.c), Math.abs(r - player.r)) > 4) cand.push({ c, r });
-    }
+  return finish(def, g, {
+    rnd,
+    player: { c: 2, r: midR },
+    monkey: { c: Math.floor(W * 0.7), r: concB - 1 },
+    gate: { c: W - 1, r: midR },
+    terminals,
+    lights,
+    signs,
+  });
+}
+
+// ------------------------------------------------------------------
+// FACILITY (rooms and corridors)
+// ------------------------------------------------------------------
+function generateFacility(def, rnd) {
+  const W = def.cols;
+  const H = def.rows;
+  const g = Array.from({ length: H }, () => Array(W).fill('#'));
+
+  // Rooms: random rectangles that keep a gap from each other
+  const rooms = [];
+  for (let tries = 0; tries < 600 && rooms.length < def.rooms; tries++) {
+    const w = 5 + Math.floor(rnd() * 5);
+    const h = 4 + Math.floor(rnd() * 4);
+    const x = 2 + Math.floor(rnd() * (W - w - 4));
+    const y = 2 + Math.floor(rnd() * (H - h - 4));
+    const apart = rooms.every((q) => x > q.x + q.w + 2 || q.x > x + w + 2 || y > q.y + q.h + 2 || q.y > y + h + 2);
+    if (apart) rooms.push({ x, y, w, h });
   }
-  for (let i = cand.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    [cand[i], cand[j]] = [cand[j], cand[i]];
+  if (rooms.length < 6) return null;
+  rooms.sort((a, b) => a.x - b.x);
+
+  const center = (q) => ({ c: q.x + (q.w >> 1), r: q.y + (q.h >> 1) });
+  for (const q of rooms) {
+    for (let r = q.y; r < q.y + q.h; r++) for (let c = q.x; c < q.x + q.w; c++) g[r][c] = '.';
   }
-  const taken = [];
-  const place = (n) => {
-    const out = [];
-    for (const p of cand) {
-      if (out.length >= n) break;
-      if (taken.every((q) => Math.max(Math.abs(q.c - p.c), Math.abs(q.r - p.r)) >= 4)) {
-        out.push(p);
-        taken.push(p);
+  // L-shaped corridors: a chain through every room, plus a few loops
+  const link = (a, b) => {
+    const A = center(a);
+    const B = center(b);
+    for (let c = Math.min(A.c, B.c); c <= Math.max(A.c, B.c); c++) g[A.r][c] = '.';
+    for (let r = Math.min(A.r, B.r); r <= Math.max(A.r, B.r); r++) g[r][B.c] = '.';
+  };
+  for (let i = 0; i + 1 < rooms.length; i++) link(rooms[i], rooms[i + 1]);
+  for (let i = 0; i + 2 < rooms.length; i++) if (rnd() < 0.35) link(rooms[i], rooms[i + 2]);
+
+  // Spawn in the leftmost room, gate on the east wall of the furthest room, monkey in the middle
+  const spawnRoom = rooms[0];
+  const gateRoom = rooms.reduce((a, b) => (b.x + b.w > a.x + a.w ? b : a));
+  const monkeyRoom = rooms[Math.floor(rooms.length * 0.6)];
+  const gate = { c: gateRoom.x + gateRoom.w, r: gateRoom.y + (gateRoom.h >> 1) };
+  if (gateRoom === spawnRoom || g[gate.r][gate.c] !== '#') return null;
+  g[gate.r][gate.c] = 'G';
+
+  // Furniture: desks, shelves and lockers. Centre rows and columns stay clear for corridors.
+  const lights = [];
+  for (const q of rooms) {
+    const cc = center(q);
+    if (q !== spawnRoom && q !== gateRoom) {
+      const n = 1 + Math.floor(rnd() * 3);
+      for (let i = 0; i < n; i++) {
+        const c = q.x + 1 + Math.floor(rnd() * (q.w - 2));
+        const r = q.y + 1 + Math.floor(rnd() * (q.h - 2));
+        if (c === cc.c || r === cc.r || g[r][c] !== '.') continue;
+        const roll = rnd();
+        if (roll < 0.4 && c + 1 < q.x + q.w - 1 && g[r][c + 1] === '.' && c + 1 !== cc.c) {
+          g[r][c] = 'C';
+          g[r][c + 1] = 'C';
+        } else if (roll < 0.7) {
+          g[r][c] = 'S';
+        } else {
+          g[r][c] = 'L';
+        }
       }
     }
-    return out;
-  };
-  const keys = place(def.keys);
-  const batteries = place(def.batteries);
+    if (rnd() < 0.7) lights.push({ c: cc.c, r: cc.r });
+  }
 
-  // Validation: everything the player needs must be reachable on foot
-  if (keys.length < def.keys || batteries.length < def.batteries) return null;
-  const seen = reachable(g, player);
-  const ok = (p) => seen.has(p.c + ',' + p.r);
-  if (!keys.every(ok) || !batteries.every(ok) || !ok(monkey) || !ok({ c: W - 2, r: midR })) return null;
+  // Terminals against the north or south wall of the middle rooms
+  const terminals = [];
+  const mids = rooms.slice(1, -1);
+  shuffle(mids, rnd);
+  for (const q of mids) {
+    if (terminals.length >= def.terminals) break;
+    const cc = center(q);
+    for (const row of [q.y, q.y + q.h - 1]) {
+      const inward = row === q.y ? 1 : -1;
+      const c = q.x + 1 + Math.floor(rnd() * (q.w - 2));
+      if (c === cc.c || g[row][c] !== '.' || g[row + inward][c] !== '.') continue;
+      g[row][c] = 'X';
+      terminals.push({ c, r: row });
+      break;
+    }
+  }
 
-  return {
-    name: def.name,
-    time: def.time,
-    intro: def.intro,
-    W,
-    H,
-    grid: g.map((row) => row.join('')),
-    signs,
-    player,
-    monkey,
-    keys,
-    batteries,
-    gate: { c: W - 1, r: midR },
+  return finish(def, g, {
+    rnd,
+    player: center(spawnRoom),
+    monkey: center(monkeyRoom),
+    gate,
+    terminals,
     lights,
-    speed: def.speed,
-    keysNeeded: def.keys,
-  };
+    signs: {},
+  });
+}
+
+function generate(def, seed) {
+  const rnd = mulberry32(seed);
+  return def.kind === 'facility' ? generateFacility(def, rnd) : generateMall(def, rnd);
 }
 
 function buildLevel(def) {
-  for (let attempt = 0; attempt < 80; attempt++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
     const level = generate(def, def.seed + attempt * 7919);
     if (level) return level;
   }
