@@ -190,14 +190,16 @@ function generate(def, seed) {
     block('E', 8, concT + 2, 2, 1);
     block('E', W - 12, concB - 2, 2, 1);
     columns([concT + 3, concB - 3]);
-    clusters('P', 2, 2, 12); // planters
-    clusters('C', 3, 1, 5); // information kiosks
-    clusters('Q', 1, 1, 6); // loose pillars
-    clusters('P', 1, 1, 8); // single potted plants
+    clusters('P', 2, 2, 16); // planters
+    clusters('C', 3, 1, 7); // information kiosks
+    clusters('Q', 1, 1, 9); // loose pillars
+    clusters('P', 1, 1, 12); // single potted plants
+    clusters('T', 2, 2, 4); // benches and tables
     scatter('M', 4);
   } else if (def.decor === 'foodcourt') {
-    clusters('T', 2, 2, 8); // food court tables
-    clusters('C', 3, 1, 5); // counters
+    clusters('T', 2, 2, 11); // food court tables
+    clusters('C', 3, 1, 6); // counters
+    clusters('P', 2, 2, 4); // more planters
     block('F', cx - 1, midR - 1, 3, 3); // small fountain
     columns([concT + 2, concB - 2]);
     clusters('P', 2, 2, 9); // planters
@@ -208,7 +210,7 @@ function generate(def, seed) {
       for (let c = 7; c <= W - 10; c++) if (c % 6 !== 0) put('S', c, r);
     }
     columns([concB - 2, concT + 2]);
-    clusters('P', 2, 1, 6); // dead plants in the storage aisles
+    clusters('P', 2, 1, 8); // dead plants in the storage aisles
     clusters('P', 1, 1, 5);
     clusters('Q', 1, 1, 4);
     scatter('L', 6);
