@@ -1,9 +1,10 @@
-// Monkey AI: patrol, notice, search, chase, jumpscares, and the catch.
+// Monkey AI: patrol, notice, search, chase, jumpscares, the catch, and dread.
 import {
-  G, CHASE, SEARCH, PATROL, MONKEY_HW, DIRS,
-  rand, showMsg, lineClear, findPath, moveBody, moveToward, randomFloorPoint, centerPx,
+  G, CHASE, SEARCH, PATROL, clamp,
+  rand, showMsg, lineClear, findPath, moveBody, moveToward, randomFloorPoint, centerPx, panFor,
 } from './state.js';
 import * as audio from './audio.js';
+import { haptic } from './haptics.js';
 
 const CLAP_TIME = 0.3;
 const SCARE_COOLDOWN = 12;
@@ -20,10 +21,15 @@ function canDetect(dist) {
 }
 
 function onSpotted() {
-  audio.clang(1.0, false);
-  audio.thump(0.7);
-  G.shake = Math.max(G.shake, 0.6);
-  G.flash = Math.max(G.flash, 0.3);
+  audio.stinger();
+  haptic.spotted();
+  G.shake = Math.max(G.shake, 0.8);
+  G.flash = Math.max(G.flash, 0.4);
+  // The lights die for a moment as it comes for you
+  for (const l of G.lamps) {
+    l.on = false;
+    l.timer = 0.9;
+  }
   showMsg('IT SAW YOU. RUN!', 1.6);
 }
 
@@ -73,7 +79,13 @@ export function canScare() {
 export function startScare(type) {
   G.lastScareT = G.elapsed;
   G.scare = { type, t: 0, dur: type === 'lunge' ? 1.1 : 1.3 };
-  audio.jumpSting();
+  if (type === 'lunge') {
+    audio.jumpSting();
+    haptic.lunge();
+  } else {
+    audio.creak(panFor(G.monkey.x, G.monkey.y));
+    haptic.peek();
+  }
   G.shake = Math.max(G.shake, 0.7);
   G.flash = Math.max(G.flash, 0.9);
 }
@@ -96,7 +108,7 @@ export function die(reason) {
   audio.clang(1.5, false);
   audio.clang(1.2, false, 0.4);
   audio.screech();
-  audio.thump(1, 0.1);
+  haptic.catchHit();
 }
 
 export function updateMonkey(dt) {
@@ -104,6 +116,7 @@ export function updateMonkey(dt) {
   const p = G.player;
   const s = G.level.speed;
   const dist = Math.hypot(p.x - m.x, p.y - m.y);
+  const pan = panFor(m.x, m.y);
 
   const seen = canDetect(dist);
   if (seen) {
@@ -127,7 +140,8 @@ export function updateMonkey(dt) {
   if (m.clapCD <= 0) {
     m.clapT = CLAP_TIME;
     const chasing = m.state === 'chase';
-    audio.clang(chasing ? 1 : 0.45, dist > 500);
+    audio.clang(chasing ? 1 : 0.45, dist > 500, 0, pan);
+    haptic.clap(chasing);
     if (chasing && dist < 300) G.shake = Math.max(G.shake, 0.25);
     m.clapCD = chasing ? 0.9 : rand(2.5, 5.5);
   }
@@ -170,6 +184,17 @@ export function updateMonkey(dt) {
     }
   }
 
+  // Heavy footsteps, panned to where it is and louder when close
+  const moved = Math.hypot(m.x - (m.stepX ?? m.x), m.y - (m.stepY ?? m.y));
+  m.stepX = m.x;
+  m.stepY = m.y;
+  m.stepDist = (m.stepDist || 0) + moved;
+  const stride = m.state === 'chase' ? 30 : 42;
+  if (m.stepDist > stride) {
+    m.stepDist = 0;
+    audio.monkeyStep(1 - dist / 520, pan, m.state === 'chase');
+  }
+
   // Stuck recovery
   m.stuckT += dt;
   if (m.stuckT > 0.8) {
@@ -184,11 +209,21 @@ export function updateMonkey(dt) {
   m.prevX = m.x;
   if (Math.abs(vx) > 0.5) m.face = vx > 0 ? 1 : -1;
 
+  // Breathing when it is hunting or close
+  m.breathT = (m.breathT ?? 0) - dt;
+  if (m.breathT <= 0 && (m.state === 'chase' || dist < 220)) {
+    audio.breath(clamp(1 - dist / 260, 0.3, 1));
+    m.breathT = m.state === 'chase' ? 1.1 : 2.1;
+  }
+
   // Heartbeat when near or hunting
   m.heartT -= dt;
   if (m.heartT <= 0) {
     const chasing = m.state === 'chase';
-    if (chasing || dist < 300) audio.heartbeat(chasing);
+    if (chasing || dist < 300) {
+      audio.heartbeat(chasing);
+      haptic.heart(chasing ? 1 : dist < 220 ? 0.6 : 0.3);
+    }
     m.heartT = chasing ? 0.55 : dist < 220 ? 0.9 : 1.6;
   }
 
@@ -201,4 +236,47 @@ export function updateMonkey(dt) {
   if (G.scare) return;
   if (!p.hidden && dist < 44) die('It caught you in the open.');
   else if (p.hidden && dist < 74) die('It pulled you out of the locker.');
+}
+
+// Dread: builds as it gets close, even before it notices you.
+// Drives the drone, whispers from its direction, lamp stutters and gamepad rumble.
+export function updateDread(dt) {
+  const m = G.monkey;
+  const p = G.player;
+  if (!m || !p || G.phase !== 'play') return;
+  const dist = Math.hypot(p.x - m.x, p.y - m.y);
+  const chasing = m.state === 'chase';
+
+  const target = p.hidden ? 0.35 : clamp(1 - (dist - 150) / 360, 0, 1);
+  G.dread = (G.dread ?? 0) + (target - (G.dread ?? 0)) * Math.min(1, dt * 1.5);
+  audio.setTension(chasing ? 1 : G.dread * 0.8);
+
+  G.whisperT = (G.whisperT ?? 3) - dt;
+  if (G.whisperT <= 0 && G.dread > 0.3) {
+    audio.whisper(panFor(m.x, m.y), G.dread);
+    G.whisperT = rand(2.5, 5) * (1.3 - G.dread);
+  }
+
+  // Lights stutter near it: flicker the lamp closest to the monkey
+  if (G.dread > 0.55 && Math.random() < dt * (0.6 + G.dread)) {
+    let best = null;
+    let bestD = Infinity;
+    for (const l of G.lamps) {
+      const d = Math.hypot(centerPx(l.c) - m.x, centerPx(l.r) - m.y);
+      if (d < bestD) {
+        bestD = d;
+        best = l;
+      }
+    }
+    if (best) {
+      best.on = false;
+      best.timer = rand(0.1, 0.45);
+    }
+  }
+
+  m.threatT = (m.threatT ?? 0) - dt;
+  if (m.threatT <= 0 && G.dread > 0.4) {
+    haptic.threat(G.dread);
+    m.threatT = 0.6;
+  }
 }

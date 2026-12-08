@@ -47,6 +47,12 @@ export function resizeRender(W, H) {
   zBuf = new Float32Array(bw);
 }
 
+// Each store gets its own sign colours from the floor's theme
+const DEFAULT_SIGN = { bg: '#4a1818', border: '#c8961e', fg: '#ffd27a' };
+function signStyle(digit) {
+  return (G.level.signColors && G.level.signColors[digit]) || DEFAULT_SIGN;
+}
+
 // The run of sign tiles (plus doorway gaps) that makes up one store sign.
 function spanOf(c, r) {
   const row = G.grid[r];
@@ -66,12 +72,13 @@ function signData(digit) {
   cv.width = 256;
   cv.height = 64;
   const g = cv.getContext('2d');
-  g.fillStyle = '#2a0d0d';
+  const st = signStyle(digit);
+  g.fillStyle = st.bg;
   g.fillRect(0, 0, 256, 64);
-  g.strokeStyle = '#c8961e';
+  g.strokeStyle = st.border;
   g.lineWidth = 4;
   g.strokeRect(3, 3, 250, 58);
-  g.fillStyle = '#ffd27a';
+  g.fillStyle = st.fg;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const name = G.level.signs[digit] || 'SHOP';
@@ -235,9 +242,10 @@ function drawTile(ctx, ch, x, y, c, r, view) {
       break;
     default:
       if (isDigit(ch)) {
-        ctx.fillStyle = '#4a1818';
+        const st = signStyle(ch);
+        ctx.fillStyle = st.bg;
         ctx.fillRect(x, y + 3, TILE, TILE - 6);
-        ctx.fillStyle = '#c8961e';
+        ctx.fillStyle = st.border;
         ctx.fillRect(x, y + TILE - 6, TILE, 2);
         // The store name is drawn once, over the visible part of its sign
         const sp = spanOf(c, r);
@@ -245,7 +253,7 @@ function drawTile(ctx, ch, x, y, c, r, view) {
         const ve = Math.min(sp.start + sp.len - 1, view.c1);
         if (c === vs) {
           const tx = x + ((ve - vs + 1) * TILE) / 2;
-          ctx.fillStyle = '#ffd27a';
+          ctx.fillStyle = signStyle(ch).fg;
           ctx.font = 'bold 12px "Courier New", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -369,6 +377,26 @@ function drawBeamTint(ctx) {
   ctx.restore();
 }
 
+// Coloured glow around each lamp, in the floor's light colour
+function drawLampTint(ctx) {
+  const lamp = G.level.theme ? G.level.theme.lamp : [255, 210, 150];
+  const rgb = lamp.join(',');
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const l of G.lamps) {
+    if (l.k < 0.05) continue;
+    const x = centerPx(l.c) - G.camX;
+    const y = centerPx(l.r) - G.camY;
+    if (x < -160 || y < -160 || x > G.W + 160 || y > G.H + 160) continue;
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, 150);
+    gr.addColorStop(0, 'rgba(' + rgb + ',' + 0.16 * l.k + ')');
+    gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(x - 150, y - 150, 300, 300);
+  }
+  ctx.restore();
+}
+
 export function renderTop(ctx, t) {
   nowT = t;
   const W = G.W;
@@ -409,6 +437,7 @@ export function renderTop(ctx, t) {
 
   buildTopMask();
   ctx.drawImage(maskCanvas, 0, 0);
+  drawLampTint(ctx);
   drawBeamTint(ctx);
 
   const dist = Math.hypot(p.x - m.x, p.y - m.y);
@@ -624,6 +653,7 @@ export function renderFirst(ctx, t) {
   const img = bctx.createImageData(bw, bh);
   const d = img.data;
   const fs = FLOOR_STYLE[G.level.floor] || FLOOR_STYLE.marble;
+  const tint = G.level.theme ? G.level.theme.tint : [1, 1, 1];
   nowT = t;
 
   // Floor and ceiling
@@ -654,9 +684,9 @@ export function renderFirst(ctx, t) {
       if ((x & 3) === 0) L = lightAt(wx * TILE, wy * TILE);
       const f = L * fog;
       const idx = (y * bw + x) * 4;
-      d[idx] = C[0] * f;
-      d[idx + 1] = C[1] * f;
-      d[idx + 2] = C[2] * f;
+      d[idx] = C[0] * f * tint[0];
+      d[idx + 1] = C[1] * f * tint[1];
+      d[idx + 2] = C[2] * f * tint[2];
       d[idx + 3] = 255;
     }
   }
@@ -746,9 +776,9 @@ export function renderFirst(ctx, t) {
         wallColor(ch, u, v, mapX, mapY);
       }
       const idx = (y * bw + x) * 4;
-      d[idx] = C[0] * L;
-      d[idx + 1] = C[1] * L;
-      d[idx + 2] = C[2] * L;
+      d[idx] = C[0] * L * tint[0];
+      d[idx + 1] = C[1] * L * tint[1];
+      d[idx + 2] = C[2] * L * tint[2];
       d[idx + 3] = 255;
     }
   }

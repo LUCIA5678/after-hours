@@ -93,6 +93,15 @@ export function showMsg(text, t) {
 
 export const centerPx = (c) => (c + 0.5) * TILE;
 
+// Stereo position (-1 left, +1 right) of a world point, relative to where the player is looking
+export function panFor(x, y) {
+  const p = G.player;
+  const dx = x - p.x;
+  const dy = y - p.y;
+  const lat = -dx * Math.sin(p.aim) + dy * Math.cos(p.aim);
+  return clamp(lat / 220, -1, 1);
+}
+
 export function tileAt(c, r) {
   const g = G.grid;
   if (r < 0 || r >= g.length || c < 0 || c >= g[0].length) return '#';

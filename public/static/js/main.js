@@ -1,10 +1,11 @@
 // Entry point: game flow, input, level loading, and the frame loop.
 import {
   G, input, mouse, flags, TILE, PLAYER_HW, MONKEY_HW, WALK, RUN, HACK_TIME,
-  rand, clamp, showMsg, centerPx, tileAt, solidAt, moveBody, fmtTime, nearestTerminal,
+  rand, clamp, showMsg, centerPx, tileAt, solidAt, moveBody, fmtTime, nearestTerminal, panFor,
 } from './state.js';
 import { LEVEL_DEFS, getLevel } from './levels.js';
-import { updateMonkey, startScare, die } from './ai.js';
+import { updateMonkey, updateDread, startScare, die } from './ai.js';
+import { haptic } from './haptics.js';
 import * as audio from './audio.js';
 import {
   resizeRender, renderTop, renderFirst, renderVignette, renderHUD, renderScare, renderAttack,
@@ -73,6 +74,9 @@ function loadLevel(index) {
   G.hacked = 0;
   G.hackFocus = null;
   G.hackTick = 0;
+  G.dread = 0;
+  G.whisperT = 4;
+  audio.setTheme(L.theme);
   G.batteryItems = L.batteries.map((b) => ({ x: centerPx(b.c), y: centerPx(b.r), taken: false }));
   G.gate = { c: L.gate.c, r: L.gate.r };
   G.gateOpen = false;
@@ -189,6 +193,7 @@ function hide(c, r) {
   p.sprinting = false;
   showMsg('Hidden. Hold still... [E] to come out.', 3);
   audio.clang(0.25, false);
+  haptic.hide();
   const m = G.monkey;
   if (m.state === 'patrol' && Math.random() < 0.55) {
     m.state = 'search';
@@ -235,10 +240,13 @@ function completeHack(t) {
   G.hackFocus = null;
   G.grid[t.r][t.c] = 'x';
   G.hacked++;
-  audio.clang(0.5, false);
+  audio.terminalDone();
+  haptic.hackDone();
   if (G.hacked >= G.level.needed) {
     G.grid[G.gate.r][G.gate.c] = 'g';
     G.gateOpen = true;
+    audio.gateOpen();
+    haptic.gate();
     showMsg('Terminal ' + G.hacked + ' hacked. The exit gate is open. GET OUT!', 4);
   } else {
     showMsg('Terminal ' + G.hacked + '/' + G.level.needed + ' hacked.', 2.5);
@@ -258,10 +266,12 @@ function updateHacking(dt) {
   // The keyboard clatter carries: the monkey hears it and drifts toward the terminal
   G.hackTick -= dt;
   if (G.hackTick <= 0) {
-    G.hackTick = 0.8;
-    audio.clang(0.12, false);
+    G.hackTick = 0.45;
+    audio.keyClatter(panFor(t.x, t.y));
+    haptic.tick();
     const m = G.monkey;
-    if (m.state === 'patrol' && Math.hypot(m.x - t.x, m.y - t.y) < 360) {
+    // Typing carries. Only patrolling monkey within earshot is drawn over.
+    if (m.state === 'patrol' && Math.hypot(m.x - t.x, m.y - t.y) < (G.level.hackNoise || 360)) {
       m.state = 'search';
       m.lastSeenX = t.x;
       m.lastSeenY = t.y;
@@ -341,6 +351,8 @@ function updatePlayer(dt) {
     if (!b.taken && Math.hypot(b.x - p.x, b.y - p.y) < 26) {
       b.taken = true;
       G.battery = Math.min(100, G.battery + 45);
+      audio.pickup();
+      haptic.pickup();
       showMsg('Battery found. Flashlight recharged.', 2.5);
     }
   }
@@ -422,6 +434,7 @@ function update(dt) {
     flags.f = false;
     if (!G.player.hidden) {
       G.flashOn = !G.flashOn;
+      audio.click();
       showMsg(G.flashOn ? 'Flashlight on.' : 'Flashlight off.', 1.2);
     }
   }
@@ -439,6 +452,7 @@ function update(dt) {
   G.lit = flashActive() && !(G.battery < 15 && Math.random() < 0.12);
   updateMonkey(dt);
   if (G.phase !== 'play') return;
+  updateDread(dt);
 
   updateLights(dt);
   updateAmbient(dt);

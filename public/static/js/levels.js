@@ -19,6 +19,51 @@
 //   'X' security terminal (hack it)   'G' exit gate (closed)
 //   'x' hacked terminal, 'g' exit gate open (both set at runtime)
 
+// Per-floor look and sound. lamp/tint colour the light; drone/cutoff/scale set the audio.
+const THEMES = {
+  warm: {
+    tint: [1, 0.9, 0.74], lamp: [255, 179, 92], drone: 41, cutoff: 170,
+    scale: [440, 523.25, 587.33, 659.25, 783.99, 880],
+    signs: [
+      { bg: '#4a1818', border: '#c8961e', fg: '#ffd27a' },
+      { bg: '#16304a', border: '#5aa0d8', fg: '#bfe3ff' },
+      { bg: '#1f3d1f', border: '#8ad06a', fg: '#dfffd0' },
+    ],
+  },
+  fluorescent: {
+    tint: [0.86, 1, 0.84], lamp: [184, 255, 192], drone: 46, cutoff: 200,
+    scale: [392, 440, 523.25, 587.33, 659.25, 783.99],
+    signs: [
+      { bg: '#103a3a', border: '#48c8c0', fg: '#c8fff8' },
+      { bg: '#4a2a10', border: '#f09a40', fg: '#ffe0b0' },
+      { bg: '#3a1030', border: '#e060c0', fg: '#ffd0f0' },
+    ],
+  },
+  cold: {
+    tint: [0.78, 0.87, 1], lamp: [156, 200, 255], drone: 34, cutoff: 130,
+    scale: [392, 415.3, 466.16, 523.25, 587.33, 622.25],
+    signs: [
+      { bg: '#202630', border: '#8090a8', fg: '#dfe8f5' },
+      { bg: '#2a2a18', border: '#c8b040', fg: '#fff2a0' },
+      { bg: '#1a2a2a', border: '#60a0a0', fg: '#d0f0f0' },
+    ],
+  },
+  dusk: {
+    tint: [0.96, 0.82, 1], lamp: [220, 168, 255], drone: 52, cutoff: 190,
+    scale: [349.23, 392, 466.16, 523.25, 587.33, 698.46],
+    signs: [
+      { bg: '#30164a', border: '#d8a040', fg: '#ffe6a8' },
+      { bg: '#1a1a48', border: '#8a7ae0', fg: '#e0dcff' },
+      { bg: '#143a28', border: '#40c080', fg: '#d8ffe8' },
+    ],
+  },
+  emergency: {
+    tint: [1, 0.6, 0.56], lamp: [255, 74, 58], drone: 33, cutoff: 150,
+    scale: [311.13, 369.99, 415.3, 493.88, 587.33],
+    signs: [{ bg: '#3a0a0a', border: '#ffcc00', fg: '#ffe066' }],
+  },
+};
+
 export const LEVEL_DEFS = [
   {
     name: 'THE CONCOURSE',
@@ -32,6 +77,7 @@ export const LEVEL_DEFS = [
     bottom: 4,
     floor: 'marble',
     decor: 'fountain',
+    theme: THEMES.warm,
     terminals: 4,
     needed: 3,
     batteries: 3,
@@ -51,6 +97,7 @@ export const LEVEL_DEFS = [
     bottom: 4,
     floor: 'tile',
     decor: 'foodcourt',
+    theme: THEMES.fluorescent,
     terminals: 4,
     needed: 3,
     batteries: 3,
@@ -70,6 +117,7 @@ export const LEVEL_DEFS = [
     bottom: 3,
     floor: 'concrete',
     decor: 'stockroom',
+    theme: THEMES.cold,
     terminals: 4,
     needed: 3,
     batteries: 3,
@@ -89,6 +137,7 @@ export const LEVEL_DEFS = [
     bottom: 4,
     floor: 'marble',
     decor: 'grand',
+    theme: THEMES.dusk,
     terminals: 6,
     needed: 4,
     batteries: 4,
@@ -106,15 +155,19 @@ export const LEVEL_DEFS = [
     rows: 34,
     rooms: 14,
     floor: 'metal',
+    theme: THEMES.emergency,
     terminals: 5,
     needed: 4,
     batteries: 4,
-    speed: 1.35,
+    speed: 1.22,
+    hackNoise: 240, // the facility's walls swallow sound: less hacking noise carries
   },
 ];
 
 const SOLID = new Set(['#', 'S', 'L', 'T', 'P', 'F', 'M', 'C', 'E', 'G', 'Q', 'B', 'X', 'x']);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// Store interiors cycle through these so neighbouring shops look different
+const FILLS = ['shelves', 'counter', 'mannequins', 'tables', 'shelves'];
 
 export function isSolidChar(ch) {
   return SOLID.has(ch) || (ch >= '1' && ch <= '9');
@@ -196,6 +249,9 @@ function finish(def, g, o) {
     H,
     grid: g.map((row) => row.join('')),
     signs,
+    signColors: o.signColors || {},
+    theme: def.theme,
+    hackNoise: def.hackNoise || 360,
     player,
     monkey,
     terminals,
@@ -215,6 +271,7 @@ function generateMall(def, rnd) {
   const H = def.rows;
   const g = Array.from({ length: H }, () => Array(W).fill('#'));
   const signs = {};
+  const signColors = {};
   const concT = 5; // first concourse row (below top store signs)
   const concB = H - 6; // last concourse row (above bottom store signs)
   const midR = Math.floor((concT + concB) / 2);
@@ -230,6 +287,7 @@ function generateMall(def, rnd) {
     storeNo += 1;
     const sign = String(storeNo);
     signs[sign] = def.stores[storeNo - 1] || 'SHOP';
+    signColors[sign] = def.theme.signs[(storeNo - 1) % def.theme.signs.length];
     const cx = x0 + 4;
     const signRow = top ? 4 : H - 5;
     const ints = top ? [1, 2, 3] : [H - 2, H - 3, H - 4]; // far, middle, near
@@ -241,7 +299,18 @@ function generateMall(def, rnd) {
       for (let c = x0 + 1; c <= x0 + 7; c++) g[r][c] = '.';
     }
     const [far, mid, near] = ints;
-    for (let c = x0 + 1; c <= x0 + 7; c++) if (c !== cx) g[far][c] = 'S';
+    const fill = FILLS[storeNo % FILLS.length];
+    const backCols = [];
+    for (let c = x0 + 1; c <= x0 + 7; c++) if (c !== cx) backCols.push(c);
+    backCols.forEach((c, i) => {
+      if (fill === 'shelves') g[far][c] = 'S';
+      else if (fill === 'counter') g[far][c] = 'C';
+      else if (fill === 'mannequins' && i % 2 === 0) g[far][c] = 'M';
+    });
+    if (fill === 'tables') {
+      g[mid][x0 + 2] = 'T';
+      g[mid][x0 + 6] = 'T';
+    }
     g[far][[x0 + 1, x0 + 2, x0 + 6, x0 + 7][Math.floor(rnd() * 4)]] = '.';
     if (rnd() < 0.5) g[mid][[x0 + 1, x0 + 2, x0 + 6, x0 + 7][Math.floor(rnd() * 4)]] = 'T';
     if (rnd() < 0.5) g[near][x0 + 1] = 'L';
@@ -370,6 +439,7 @@ function generateMall(def, rnd) {
     terminals,
     lights,
     signs,
+    signColors,
   });
 }
 
