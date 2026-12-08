@@ -155,9 +155,27 @@ function drawTile(ctx, ch, x, y, c, r, view) {
       circle(ctx, mx, my, 12, '#2f6a34');
       circle(ctx, mx, my, 6, '#4f9a4e');
       break;
-    case 'F':
-      circle(ctx, mx, my, 14, '#2f5f8a');
-      circle(ctx, mx, my, 9, '#4f8fc0');
+    case 'F': {
+      // Stone basin with water that runs into neighbouring fountain tiles
+      const isF = (cc, rr) => tileAt(cc, rr) === 'F';
+      ctx.fillStyle = '#8c8c96';
+      ctx.fillRect(x, y, TILE, TILE);
+      const x0 = isF(c - 1, r) ? x : x + 3;
+      const x1 = isF(c + 1, r) ? x + TILE : x + TILE - 3;
+      const y0 = isF(c, r - 1) ? y : y + 3;
+      const y1 = isF(c, r + 1) ? y + TILE : y + TILE - 3;
+      ctx.fillStyle = (c + r) % 2 ? '#2f6a94' : '#2a5f86';
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      if (hash(c, r) % 3 === 0) {
+        ctx.fillStyle = 'rgba(180,220,255,0.35)';
+        ctx.fillRect(x + 6 + (hash(c, r) % 12), y + 10 + (hash(r, c) % 12), 9, 2);
+      }
+      break;
+    }
+    case 'Q':
+      circle(ctx, mx, my + 1, 11, 'rgba(0,0,0,0.35)');
+      circle(ctx, mx, my, 10, '#6e6e78');
+      circle(ctx, mx - 2, my - 2, 5, '#9a9aa6');
       break;
     case 'M':
       circle(ctx, mx, my, 8, '#c8b49a');
@@ -408,6 +426,12 @@ function wallColor(ch, u, v, c, r) {
     case 'E': {
       const k = ((u + v) * 8) % 1 < 0.35 ? 1.25 : 1;
       set(90 * k, 90 * k, 100 * k);
+      return;
+    }
+    case 'Q': {
+      // Round pillar: shade by the curve of the cylinder
+      const k = 0.7 + 0.3 * Math.sin(u * Math.PI);
+      set(140 * k, 140 * k, 150 * k);
       return;
     }
     case 'G': {

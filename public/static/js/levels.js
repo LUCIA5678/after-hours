@@ -9,6 +9,7 @@
 //   '1'..'9' store sign (solid, shows the store name)
 //   'S' shelf  'L' locker (hide)  'T' table  'P' planter  'F' fountain
 //   'M' mannequin  'C' counter  'E' escalator  'G' exit gate (closed)
+//   'Q' pillar
 //   'g' exit gate (open, set at runtime)
 
 export const LEVEL_DEFS = [
@@ -62,7 +63,7 @@ export const LEVEL_DEFS = [
   },
 ];
 
-const SOLID = new Set(['#', 'S', 'L', 'T', 'P', 'F', 'M', 'C', 'E', 'G']);
+const SOLID = new Set(['#', 'S', 'L', 'T', 'P', 'F', 'M', 'C', 'E', 'G', 'Q']);
 
 export function isSolidChar(ch) {
   return SOLID.has(ch) || (ch >= '1' && ch <= '9');
@@ -170,28 +171,47 @@ function generate(def, seed) {
     }
   };
 
+  // Place a w x h cluster (planter, kiosk, fountain...) on open floor, up to n times
+  const clusters = (ch, w, h, n) => {
+    let placed = 0;
+    for (let tries = 0; tries < 300 && placed < n; tries++) {
+      const p = randCell();
+      if (block(ch, p.c, p.r, w, h)) placed++;
+    }
+  };
+  // A row of pillars, spaced so the lanes between them stay open
+  const columns = (rows) => {
+    for (const r of rows) for (let c = 9; c <= W - 10; c += 8) put('Q', c, r);
+  };
+  const cx = Math.floor(W / 2);
+
   if (def.decor === 'fountain') {
-    block('F', Math.floor(W / 2) - 1, midR - 1, 3, 3);
+    block('F', cx - 2, midR - 2, 4, 4); // big central fountain
     block('E', 8, concT + 2, 2, 1);
     block('E', W - 12, concB - 2, 2, 1);
-    scatter('P', 6);
+    columns([concT + 3, concB - 3]);
+    clusters('P', 2, 2, 12); // planters
+    clusters('C', 3, 1, 5); // information kiosks
+    clusters('Q', 1, 1, 6); // loose pillars
+    clusters('P', 1, 1, 8); // single potted plants
     scatter('M', 4);
   } else if (def.decor === 'foodcourt') {
-    for (let i = 0; i < 5; i++) {
-      const p = randCell();
-      block('T', p.c, p.r, 2, 2);
-    }
-    for (let i = 0; i < 3; i++) {
-      const p = randCell();
-      block('C', p.c, p.r, 3, 1);
-    }
-    scatter('P', 4);
-    scatter('M', 3);
+    clusters('T', 2, 2, 8); // food court tables
+    clusters('C', 3, 1, 5); // counters
+    block('F', cx - 1, midR - 1, 3, 3); // small fountain
+    columns([concT + 2, concB - 2]);
+    clusters('P', 2, 2, 9); // planters
+    clusters('P', 1, 1, 6); // single potted plants
+    scatter('M', 4);
   } else {
     for (let r = concT + 2; r <= concB - 2; r += 3) {
       for (let c = 7; c <= W - 10; c++) if (c % 6 !== 0) put('S', c, r);
     }
-    scatter('L', 4);
+    columns([concB - 2, concT + 2]);
+    clusters('P', 2, 1, 6); // dead plants in the storage aisles
+    clusters('P', 1, 1, 5);
+    clusters('Q', 1, 1, 4);
+    scatter('L', 6);
   }
 
   // Spawn points, forced to floor
