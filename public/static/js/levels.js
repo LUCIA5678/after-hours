@@ -84,6 +84,12 @@ const THEMES = {
 export const LEVEL_DEFS = [
   {
     name: 'THE CONCOURSE',
+    logs: [
+      { title: "SHIFT LOG  |  HALDEN PROPERTY GROUP  |  9:02 PM", text: "Mall closed to the public. Night crew: 3. Promo unit CM-7 ('Cymbal Chimp') is powered for overnight calibration. Do not feed it after dark. Do not let it hear you clap." },
+      { title: "MAINTENANCE TICKET #4471", text: "Atrium speakers keep playing the same cymbal crash every forty seconds. Reported by three guards. Reported by zero guards now." },
+      { title: "NOTE FROM D. OKAFOR, SECURITY", text: "I walked the atrium with my flashlight. The chimp was facing the fountain. I was sure it had been facing the doors. I am not going back for my radio." },
+      { title: "PRESS RELEASE  (DRAFT, NOT PUBLISHED)", text: "'Cymbal Chimp: the toy that listens, now with Night Mode.' Legal asked us to remove the word listens." },
+    ],
     time: '9:40 PM',
     kind: 'mall',
     intro: 'The shutters are down. The atrium lights hum, flicker, and go out.\nHack three of the four security terminals to open the exit gate.',
@@ -104,6 +110,12 @@ export const LEVEL_DEFS = [
   },
   {
     name: 'THE FOOD COURT',
+    logs: [
+      { title: "CUSTOMER FEEDBACK CARD", text: "'My daughter says the monkey counts her when she sleeps.' Forwarded to engineering. Engineering replied: 'Expected behaviour.'" },
+      { title: "INCIDENT REPORT #88", text: "Staff member found kneeling behind the fryers, clapping slowly. Would not stop. Taken to the back office. Not seen since." },
+      { title: "COOKIE COTTAGE POS LOG  10:14 PM", text: "One large pretzel, no salt, for the chimp. Card on file: Halden Property Group. Order processed." },
+      { title: "WORK ORDER", text: "Remove dead fish from the seating area. Replace the Wok & Roll sign. Do NOT open the service door under the escalator." },
+    ],
     time: '10:25 PM',
     kind: 'mall',
     intro: 'The grills are still warm. Chairs are stacked on the tables.\nSomething moved behind the counter, and it was not you. Hack three terminals.',
@@ -124,6 +136,12 @@ export const LEVEL_DEFS = [
   },
   {
     name: 'THE STOCKROOM',
+    logs: [
+      { title: "MANIFEST  |  BRASSY TOYS", text: "40 units of CM-7 received. Returned from stores: 39. Units counted in this room: 40. Recount requested. Recount not done." },
+      { title: "RECALL NOTICE  (INTERNAL)", text: "Returned units were reactivated for behavioural study. Do not ask who signed off on this." },
+      { title: "COLD STORAGE TEMPERATURE LOG", text: "Unit CM-7 #22 registered body heat at 11:58 PM. The unit is in cold storage. The unit is not supposed to be in cold storage." },
+      { title: "LOADING DOCK SCHEDULE", text: "Dock sealed 11:45 PM until further notice. Only exit is through the Facility access door. Good luck." },
+    ],
     time: '11:50 PM',
     kind: 'mall',
     intro: 'Below the mall. Shelves reach the ceiling and the elevators are dead.\nThe loading dock door does not open from this side. Hack three terminals to open it.',
@@ -144,6 +162,14 @@ export const LEVEL_DEFS = [
   },
   {
     name: 'THE GRAND MALL',
+    logs: [
+      { title: "BOARD MINUTES", text: "'Night Mode raised evening footfall by 31 percent.' Motion to keep the chimp running after nine. Carried." },
+      { title: "ENGINEERING NOTE", text: "The unit learns from the people it hunts. Every chase makes it faster. We have not told the board about the speed curve." },
+      { title: "SECURITY CAMERA LOG  |  FEED 14", text: "A man walks backward toward the fountain, clapping. Timestamp 12:05 AM. The same man is on Feed 9, in the Food Court, at the same moment." },
+      { title: "FOUNTAIN SERVICE REPORT", text: "Water in basin 3 is warm. Basin 3 has no pump installed. Something has been splashing in it all night." },
+      { title: "JEWEL BOX POINT OF SALE  12:19 AM", text: "Customer bought a gold cymbal, paid in cash. Customer does not appear on the camera for that aisle." },
+      { title: "SEALED MEMO", text: "Staff who stop moving are reassigned. Staff who keep moving are fine. Do not record this memo." },
+    ],
     time: '12:30 AM',
     kind: 'mall',
     intro: 'The biggest atrium in the city, built to be heard from every store.\nThree fountains are dry. Something is still splashing in them. Hack four of six terminals.',
@@ -164,6 +190,13 @@ export const LEVEL_DEFS = [
   },
   {
     name: 'THE PARKING GARAGE',
+    logs: [
+      { title: "PARKING TICKET  |  LEVEL 3", text: "Vehicle entered 9:14 PM. Exit not recorded. Owner: check the windscreen." },
+      { title: "ATTENDANT NOTE", text: "Car #4 has been running with its lights on since Tuesday. Battery is fine. Nobody is inside. The radio is tuned to a cymbal crash." },
+      { title: "PA ANNOUNCEMENT  (RECORDED)", text: "Please do not take the stairs to the surface after 1 AM. The chimp is not permitted above ground. We keep it in the dark." },
+      { title: "LOST PROPERTY TAG", text: "One keycard, one shoe, one toy monkey hand. Tagged DO NOT RETURN." },
+      { title: "INSPECTION REPORT  |  RAMP GATE", text: "Gate motor disabled by Halden remote. The remote was last logged in the Facility. Do not wait for it to be returned." },
+    ],
     time: '2:05 AM',
     kind: 'garage',
     intro: 'Level three of the lot. Your car is still parked somewhere down here, windows fogged from the inside.\nThe exit ramp is chained shut. Hack three terminals on the walls to release it.',
@@ -180,6 +213,13 @@ export const LEVEL_DEFS = [
   },
   {
     name: 'THE OFFICE FLOOR',
+    logs: [
+      { title: "NIGHT OPS MONITOR  |  DESK 4", text: "UNIT CM-7. CHASE SESSION 212. SUBJECT: IN BUILDING. Subject has been logged as Night Crew since 9:14 PM." },
+      { title: "HR FILE  (RETURNED TO SENDER)", text: "'Subject was on site during the Stockroom incident. Subject has not signed out. Subject has been assigned a locker.'" },
+      { title: "MEETING ROOM WHITEBOARD", text: "Q3 goal: a monkey that can find anyone, anywhere. Someone has added in pen: and make them clap back." },
+      { title: "BREAK ROOM FRIDGE", text: "A lunch box with your name on it. The date on the label is tomorrow." },
+      { title: "LOBBY ACCESS LOG  |  2:38 AM", text: "Door opened from the inside. Badge used: yours. You are still in the building." },
+    ],
     time: '2:40 AM',
     kind: 'office',
     intro: 'Upstairs from the mall, the night shift left mid-task. The coffee is still warm and the badge readers are dead.\nHack three terminals in the offices to release the lobby door at the end of the hall.',
@@ -195,6 +235,13 @@ export const LEVEL_DEFS = [
   },
   {
     name: 'THE FACILITY',
+    logs: [
+      { title: "FACILITY ACCESS LOG  |  CHAMBER 1", text: "Origin of Night Mode. The first unit was built to keep a child company. It was switched on the night the mall closed for good." },
+      { title: "TEST SUBJECT RECORDS", text: "Unit CM-7 has learned the shape of the people it hunts. Recommendation: do not let them get away a second time." },
+      { title: "BLUEPRINT FRAGMENT", text: "The mall was built over this site in 1979. The first Cymbal Chimp was a safety demonstrator for the children's play area. The play area is under your feet." },
+      { title: "LAST ENTRY  |  HANDWRITTEN", text: "If you are reading this, it is still listening. Do not clap." },
+      { title: "CONTROL ROOM  |  EXIT OVERRIDE", text: "Exit override confirmed. The gate is released from this room. Whatever is following you will know it too." },
+    ],
     time: '1:15 AM',
     kind: 'facility',
     intro: 'Under the mall is a corridor that was never on any map. Every door was sealed by someone who expected to come back.\nHack four terminals to open the sealed exit. Do not stop moving.',
@@ -308,6 +355,7 @@ function finish(def, g, o) {
     lights,
     speed: def.speed,
     needed: def.needed,
+    logs: def.logs || [],
   };
 }
 

@@ -163,7 +163,7 @@ function levelWon() {
     G.phase = 'over';
     showOverlay(
       'YOU MADE IT OUT',
-      'You slipped through the exit gate at ' + fmtTime(G.elapsed) + '.\nBehind you, the lights go out one by one.\n\nPress Enter or click to play again.',
+      'You slipped through the exit gate at ' + fmtTime(G.elapsed) + '.\n\nThe gate drags shut behind you. Inside, the lights go out one by one, in order, toward you.\nIn the car park, a radio you do not remember leaving on starts playing a cymbal crash.\nYou are not sure which of you clapped.\n\nPress Enter or click to play again.',
       'Play again',
       startGame,
       false
@@ -251,6 +251,27 @@ function completeHack(t) {
   } else {
     showMsg('Terminal ' + G.hacked + '/' + G.level.needed + ' hacked.', 2.5);
   }
+  // Each terminal yields a recovered document; the game pauses while it is read
+  const doc = G.level.logs && G.level.logs[G.hacked - 1];
+  if (doc && G.phase === 'play') showLog(doc, G.hacked, G.level.logs.length);
+}
+
+function showLog(doc, n, total) {
+  G.phase = 'log';
+  G.hackFocus = null;
+  showOverlay(
+    'RECOVERED FILE ' + n + ' OF ' + total,
+    doc.title + '\n\n' + doc.text,
+    'Continue',
+    closeLog,
+    false
+  );
+}
+
+function closeLog() {
+  if (G.phase !== 'log') return;
+  G.phase = 'play';
+  hideOverlay();
 }
 
 function updateHacking(dt) {
