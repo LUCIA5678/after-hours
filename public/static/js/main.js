@@ -514,11 +514,6 @@ function frame(t) {
   computeCamera();
   render(t);
   requestAnimationFrame(frame);
-
-// Test hook: ?debug exposes state and triggers for browser tests
-if (location.search.includes('debug')) {
-  window.__AH = { G, startScare, die, levelWon, loadLevel, beginLevel, setPov };
-}
 }
 
 // ------------------------------------------------------------------
@@ -605,8 +600,3 @@ showOverlay(
   true
 );
 requestAnimationFrame(frame);
-
-// Test hook: ?debug exposes state and triggers for browser tests
-if (location.search.includes('debug')) {
-  window.__AH = { G, startScare, die, levelWon, loadLevel, beginLevel, setPov };
-}

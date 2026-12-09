@@ -51,14 +51,13 @@
 - `public/static/js/audio.js`: procedural Web Audio (reverb bus, drone and tension, panned sounds)
 - `public/static/js/haptics.js`: vibration and gamepad rumble events
 - `public/static/style.css`: styles
-- `?debug` URL parameter exposes `window.__AH` for testing
 
 ## Data Architecture
 - No server-side storage. The whole game runs in the browser.
 
 ## Deployment
 - **Platform**: Cloudflare Pages (Hono)
-- **Status**: Development build running in sandbox; not yet deployed
+- **Status**: Deployed to Genspark hosting at https://14ce9db2-e7ad-4918-9ce4-3208b42a3418.vip.gensparksite.com (seven levels). Test hook removed for release.
 - **Tech Stack**: Hono, Vite, Canvas 2D, Web Audio API
 
 ## Not Yet Implemented
