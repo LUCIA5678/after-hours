@@ -3,12 +3,14 @@
 ## Project Overview
 - **Name**: After Hours
 - **Goal**: A horror game set in a closed mall and the facility under it. On each floor you hack security terminals to open the exit gate, while a giant cymbal-playing monkey toy hunts you.
-- **Levels** (5, each generated from a fixed seed and validated for reachability):
+- **Levels** (7, each generated from a fixed seed and validated for reachability):
   1. The Concourse (9:40 PM, warm theme): mall atrium, 4 terminals, hack 3
   2. The Food Court (10:25 PM, fluorescent theme): mall, 4 terminals, hack 3
   3. The Stockroom (11:50 PM, cold theme): shelf aisles, 4 terminals, hack 3
   4. The Grand Mall (12:30 AM, dusk theme): a bigger mall (72x36) with three fountains and more benches, planters and kiosks, 6 terminals, hack 4
-  5. The Facility (1:15 AM, emergency theme): rooms joined by corridors, no store fronts, 5 terminals, hack 4. The monkey is slightly slower here (speed 1.22) and hacking is louder (it draws the monkey from 240 px)
+  5. The Parking Garage (2:05 AM, sodium theme): parking bays between driving aisles, pillars and parked cars, 5 terminals on the walls, hack 3
+  6. The Office Floor (2:40 AM, office theme): a corridor with offices off both sides, desks, meeting tables and break rooms, 5 terminals, hack 3
+  7. The Facility (1:15 AM, emergency theme): rooms joined by corridors, no store fronts, 5 terminals, hack 4. The monkey is slightly slower here (speed 1.22) and hacking is louder (it draws the monkey from 240 px)
 - **Features**:
   - First-person raycast view or top-down view (choose on the title screen, toggle with V)
   - Hack objective: hold E beside a terminal for about 2.6 seconds. Hacking makes noise, which can draw the monkey toward you.
@@ -41,7 +43,7 @@
 ## Code Layout
 - `src/index.tsx`: serves the page shell
 - `public/static/js/main.js`: game flow, input, hacking, level loading, frame loop
-- `public/static/js/levels.js`: level definitions, mall and facility generators, validation
+- `public/static/js/levels.js`: level definitions, mall, garage, office and facility generators, validation
 - `public/static/js/state.js`: shared state, collision, pathfinding, lighting, terminal lookup
 - `public/static/js/ai.js`: monkey AI, jumpscare triggers, catch
 - `public/static/js/render.js`: top-down renderer, first-person raycaster, HUD, scare and attack screens
@@ -63,7 +65,8 @@
 - Mobile touch controls
 - Save system
 - Difficulty settings
-- Playtest of all five levels end to end (only the Facility was run through a scripted hack and exit)
+- Playtest all seven levels end to end (only the Facility was run through a scripted hack and exit)
+- Office and garage realism is stylised: no doors are drawn, and cars are simple shapes
 - Audio and haptics are checked in code only; they have not been heard or felt on a device
 - Levels share one layout style per generator; per-level layout variety is still limited
 

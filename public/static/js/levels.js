@@ -2,6 +2,8 @@
 //
 // Two kinds of level:
 //   'mall'     a concourse with store fronts (signs 1..9, shops along the edges)
+//   'garage'   parking bays between driving aisles, with pillars and parked cars
+//   'office'   a corridor with offices off both sides, each with a door
 //   'facility' rooms joined by corridors, under the mall
 //
 // Goal on every level: hack security terminals (hold E next to one) until enough are
@@ -15,7 +17,7 @@
 //   '#' wall           '.' floor          'D' store doorway (walkable)
 //   '1'..'9' store sign (solid, shows the store name)
 //   'S' shelf  'L' locker (hide)  'T' table  'P' planter  'F' fountain
-//   'M' mannequin  'C' counter/desk  'E' escalator  'B' bench  'Q' pillar
+//   'M' mannequin  'C' counter/desk  'E' escalator  'B' bench  'Q' pillar  'K' parked car
 //   'X' security terminal (hack it)   'G' exit gate (closed)
 //   'x' hacked terminal, 'g' exit gate open (both set at runtime)
 
@@ -61,6 +63,21 @@ const THEMES = {
     tint: [1, 0.6, 0.56], lamp: [255, 74, 58], drone: 33, cutoff: 150,
     scale: [311.13, 369.99, 415.3, 493.88, 587.33],
     signs: [{ bg: '#3a0a0a', border: '#ffcc00', fg: '#ffe066' }],
+  },
+  // Sodium lamps: orange light, flat and warm, for the parking garage
+  sodium: {
+    tint: [1, 0.84, 0.55], lamp: [255, 150, 50], drone: 36, cutoff: 140,
+    scale: [311.13, 349.23, 392, 466.16, 523.25],
+    signs: [
+      { bg: '#2a2410', border: '#e8a020', fg: '#ffd070' },
+      { bg: '#202020', border: '#c0c0c0', fg: '#f0f0f0' },
+    ],
+  },
+  // Dim office light: cool, slightly grey, with a quiet hum
+  office: {
+    tint: [0.95, 1, 1.05], lamp: [210, 232, 255], drone: 40, cutoff: 160,
+    scale: [392, 440, 523.25, 587.33, 659.25, 783.99],
+    signs: [{ bg: '#1a2a40', border: '#4a88c8', fg: '#d0e8ff' }],
   },
 };
 
@@ -146,6 +163,37 @@ export const LEVEL_DEFS = [
     stores: ['NORTH WING', 'SPORTS DEPOT', 'BOOK NOOK', 'JEWEL BOX', 'BAGEL BROS', 'VIDEO RENTAL', 'ICE CREAM ISLAND', 'SHOE CITY', 'TEA HOUSE'],
   },
   {
+    name: 'THE PARKING GARAGE',
+    time: '2:05 AM',
+    kind: 'garage',
+    intro: 'Level three of the lot. Your car is still parked somewhere down here, windows fogged from the inside.\nThe exit ramp is chained shut. Hack three terminals on the walls to release it.',
+    seed: 79,
+    cols: 60,
+    rows: 26,
+    floor: 'concrete',
+    theme: THEMES.sodium,
+    terminals: 5,
+    needed: 3,
+    batteries: 3,
+    lampStep: 8,
+    speed: 1.15,
+  },
+  {
+    name: 'THE OFFICE FLOOR',
+    time: '2:40 AM',
+    kind: 'office',
+    intro: 'Upstairs from the mall, the night shift left mid-task. The coffee is still warm and the badge readers are dead.\nHack three terminals in the offices to release the lobby door at the end of the hall.',
+    seed: 91,
+    cols: 56,
+    rows: 29,
+    floor: 'tile',
+    theme: THEMES.office,
+    terminals: 5,
+    needed: 3,
+    batteries: 3,
+    speed: 1.18,
+  },
+  {
     name: 'THE FACILITY',
     time: '1:15 AM',
     kind: 'facility',
@@ -164,7 +212,7 @@ export const LEVEL_DEFS = [
   },
 ];
 
-const SOLID = new Set(['#', 'S', 'L', 'T', 'P', 'F', 'M', 'C', 'E', 'G', 'Q', 'B', 'X', 'x']);
+const SOLID = new Set(['#', 'S', 'L', 'T', 'P', 'F', 'M', 'C', 'E', 'G', 'Q', 'B', 'X', 'x', 'K']);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 // Store interiors cycle through these so neighbouring shops look different
 const FILLS = ['shelves', 'counter', 'mannequins', 'tables', 'shelves'];
@@ -538,9 +586,165 @@ function generateFacility(def, rnd) {
   });
 }
 
+// ------------------------------------------------------------------
+// GARAGE: parking bays between driving aisles, with pillars and parked cars
+// ------------------------------------------------------------------
+const at = (g, c, r) => (r >= 0 && r < g.length && c >= 0 && c < g[0].length ? g[r][c] : '#');
+
+// Pick up to n terminal spots from candidates, spread apart, each with a walkable side
+function placeTerminals(g, n, rnd, cands, spacing) {
+  shuffle(cands, rnd);
+  const out = [];
+  for (const p of cands) {
+    if (out.length >= n) break;
+    if (out.some((q) => Math.max(Math.abs(q.c - p.c), Math.abs(q.r - p.r)) < spacing)) continue;
+    if (!DIRS4.some(([dc, dr]) => at(g, p.c + dc, p.r + dr) === '.')) continue;
+    g[p.r][p.c] = 'X';
+    out.push({ c: p.c, r: p.r });
+  }
+  return out;
+}
+
+function generateGarage(def, rnd) {
+  const W = def.cols;
+  const H = def.rows;
+  const g = Array.from({ length: H }, () => Array(W).fill('#'));
+  for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) g[r][c] = '.';
+
+  // Driving aisles run east-west in pairs of rows; parking bays fill the rows between them
+  const aisleRows = new Set([3, 4, 11, 12, 19, 20]);
+  const beside = (r) => aisleRows.has(r - 1) || aisleRows.has(r + 1);
+  // Clear lanes: the walls at each end, and a centre lane linking the aisles
+  const lanes = new Set([1, 2, Math.floor(W / 2), W - 3, W - 2]);
+  for (let r = 1; r < H - 1; r++) {
+    if (aisleRows.has(r)) continue;
+    for (let c = 3; c < W - 3; c++) {
+      if (lanes.has(c)) continue;
+      if (beside(r)) {
+        // Cars nose-in along the aisles
+        if (rnd() < 0.55) g[r][c] = 'K';
+      } else if (c % 8 === 4) {
+        g[r][c] = 'Q'; // concrete pillars in the middle of the bays
+      } else if (rnd() < 0.2) {
+        g[r][c] = 'K';
+      }
+    }
+  }
+
+  // Terminals sit on the north and south walls, like wall-mounted kiosks
+  const cands = [];
+  for (let c = 3; c < W - 3; c++) {
+    if (at(g, c, 1) === '.') cands.push({ c, r: 0 });
+    if (at(g, c, H - 2) === '.') cands.push({ c, r: H - 1 });
+  }
+  const terminals = placeTerminals(g, def.terminals, rnd, cands, 7);
+
+  // Exit ramp gate on the east wall, at the end of the top aisle
+  const gateRow = 3;
+  g[gateRow][W - 1] = 'G';
+
+  // Sodium lamps along each aisle
+  const lights = [];
+  for (const r of [3, 7, 11, 15, 19, 23]) {
+    for (let c = 6; c < W - 6; c += def.lampStep) if (g[r][c] === '.') lights.push({ c, r });
+  }
+
+  return finish(def, g, {
+    rnd,
+    player: { c: 2, r: gateRow },
+    monkey: { c: Math.floor(W * 0.6), r: 19 },
+    gate: { c: W - 1, r: gateRow },
+    terminals,
+    lights,
+    signs: {},
+  });
+}
+
+// ------------------------------------------------------------------
+// OFFICE: a corridor with offices along both sides, each with a door onto it
+// ------------------------------------------------------------------
+function generateOffice(def, rnd) {
+  const W = def.cols;
+  const H = def.rows;
+  const g = Array.from({ length: H }, () => Array(W).fill('#'));
+  const CORR_T = 13;
+  const CORR_B = 15;
+  const NORTH = { r0: 1, r1: 11, door: 12 };
+  const SOUTH = { r0: 17, r1: 27, door: 16 };
+
+  for (let r = CORR_T; r <= CORR_B; r++) for (let c = 1; c <= W - 2; c++) g[r][c] = '.';
+
+  // Office walls every 9 columns; each office is 8 wide with a door in the middle of its corridor wall
+  const rooms = [];
+  for (let k = 0; 1 + 9 * k + 9 <= W - 1; k++) {
+    const a = 1 + 9 * k;
+    for (const blk of [NORTH, SOUTH]) {
+      for (let r = blk.r0; r <= blk.r1; r++) for (let c = a + 1; c <= a + 8; c++) g[r][c] = '.';
+      g[blk.door][a + 4] = '.';
+      rooms.push({ a, c0: a + 1, blk });
+    }
+  }
+
+  // Furniture. The column under each door (c0 + 3) always stays clear.
+  const put = (ch, c, r) => {
+    if (g[r][c] === '.') g[r][c] = ch;
+  };
+  const lights = [];
+  for (const room of rooms) {
+    const { c0, blk } = room;
+    const r0 = blk.r0;
+    const v = Math.floor(rnd() * 3);
+    if (v === 0) {
+      // Desk pod: four desks and a filing cabinet
+      for (const r of [r0 + 2, r0 + 6]) {
+        put('C', c0 + 1, r); put('C', c0 + 2, r);
+        put('C', c0 + 5, r); put('C', c0 + 6, r);
+      }
+      put('S', c0 + 7, r0 + 1);
+    } else if (v === 1) {
+      // Meeting room: a 2x2 table and a plant
+      for (const r of [r0 + 3, r0 + 4]) { put('T', c0 + 5, r); put('T', c0 + 6, r); }
+      put('P', c0 + 7, r0 + 7);
+    } else {
+      // Break room: lockers, a counter and a plant
+      for (const r of [r0 + 1, r0 + 2, r0 + 3]) put('L', c0, r);
+      put('C', c0 + 5, r0 + 1); put('C', c0 + 6, r0 + 1);
+      put('P', c0 + 7, r0 + 7);
+    }
+    lights.push({ c: c0 + 3, r: r0 + 5 });
+  }
+  for (let c = 4; c < W - 3; c += 6) lights.push({ c, r: 14 });
+
+  // Terminals on the back wall of each office (the row against the outer wall)
+  const cands = [];
+  for (const room of rooms) {
+    const { c0, blk } = room;
+    const row = blk === NORTH ? blk.r0 : blk.r1;
+    for (let c = c0; c < c0 + 8; c++) if (c !== c0 + 3 && g[row][c] === '.') cands.push({ c, r: row });
+  }
+  const terminals = placeTerminals(g, def.terminals, rnd, cands, 9);
+
+  // Lobby door at the east end of the corridor
+  const gateRow = 14;
+  g[gateRow][W - 1] = 'G';
+
+  return finish(def, g, {
+    rnd,
+    player: { c: 2, r: gateRow },
+    monkey: { c: 33, r: 22 },
+    gate: { c: W - 1, r: gateRow },
+    terminals,
+    lights,
+    signs: {},
+  });
+}
+
 function generate(def, seed) {
   const rnd = mulberry32(seed);
-  return def.kind === 'facility' ? generateFacility(def, rnd) : generateMall(def, rnd);
+  if (def.kind === 'facility') return generateFacility(def, rnd);
+  if (def.kind === 'garage') return generateGarage(def, rnd);
+  if (def.kind === 'office') return generateOffice(def, rnd);
+  return generateMall(def, rnd);
 }
 
 function buildLevel(def) {

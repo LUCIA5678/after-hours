@@ -11,6 +11,8 @@ const ART_HALF = 230; // art units covering the arms and cymbals
 const C = [0, 0, 0]; // scratch colour for wall and floor shading
 
 const isDigit = (ch) => ch >= '1' && ch <= '9';
+// Base wall colour per level kind: painted plaster for offices, grey concrete for the garage
+const WALL_BASE = { facility: [66, 62, 52], office: [138, 132, 116], garage: [84, 84, 84] };
 const hash = (a, b) => ((a * 73856093) ^ (b * 19349663)) >>> 0;
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);
 const set = (r, g, b) => {
@@ -213,6 +215,28 @@ function drawTile(ctx, ch, x, y, c, r, view) {
       ctx.fillRect(x + 6, y + TILE - 9, TILE - 12, 3);
       break;
     }
+    case 'K': {
+      // Parked car seen from above: painted body, windscreen, roof, tyres, headlights
+      const body = ['#8a1f1f', '#2a4a7a', '#d8d8d0', '#3a3a3a', '#6a7a4a'][hash(c, r) % 5];
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(x + 3, y + 3, TILE - 4, TILE - 4); // shadow
+      ctx.fillStyle = body;
+      ctx.fillRect(x + 4, y + 2, TILE - 8, TILE - 4);
+      ctx.fillStyle = '#1a2230';
+      ctx.fillRect(x + 7, y + 5, TILE - 14, 5); // windscreen
+      ctx.fillRect(x + 7, y + TILE - 10, TILE - 14, 5); // rear window
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(x + 8, y + 12, TILE - 16, 8); // roof
+      ctx.fillStyle = '#0c0c0c';
+      ctx.fillRect(x + 2, y + 5, 3, 6);
+      ctx.fillRect(x + TILE - 5, y + 5, 3, 6);
+      ctx.fillRect(x + 2, y + TILE - 11, 3, 6);
+      ctx.fillRect(x + TILE - 5, y + TILE - 11, 3, 6);
+      ctx.fillStyle = '#ffe9a0';
+      ctx.fillRect(x + 6, y + 2, 3, 2); // headlights
+      ctx.fillRect(x + TILE - 9, y + 2, 3, 2);
+      break;
+    }
     case 'Q':
       circle(ctx, mx, my + 1, 11, 'rgba(0,0,0,0.35)');
       circle(ctx, mx, my, 10, '#6e6e78');
@@ -223,6 +247,18 @@ function drawTile(ctx, ch, x, y, c, r, view) {
       circle(ctx, mx, my - 3, 4, '#e6d6bf');
       break;
     case 'C':
+      if (G.level.kind === 'office') {
+        // Wooden desk with a monitor
+        ctx.fillStyle = '#6e4e30';
+        ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 12);
+        ctx.fillStyle = '#8a6440';
+        ctx.fillRect(x + 2, y + 6, TILE - 4, 3);
+        ctx.fillStyle = '#1d2a3a';
+        ctx.fillRect(x + 8, y + 9, 12, 8);
+        ctx.fillStyle = '#7fb0e0';
+        ctx.fillRect(x + 9, y + 10, 10, 6);
+        break;
+      }
       ctx.fillStyle = '#8c8c96';
       ctx.fillRect(x + 2, y + 8, TILE - 4, TILE - 16);
       ctx.fillStyle = '#b5b5be';
@@ -490,6 +526,12 @@ function wallColor(ch, u, v, c, r) {
       else set(170, 150, 130);
       return;
     case 'C': {
+      if (G.level.kind === 'office') {
+        // Wooden desk front with a drawer seam
+        const k = v % 0.5 < 0.03 ? 0.7 : 1;
+        set(120 * k, 84 * k, 50 * k);
+        return;
+      }
       const k = (u * 4) % 1 < 0.04 ? 0.7 : 1;
       set(150 * k, 150 * k, 156 * k);
       return;
@@ -509,6 +551,17 @@ function wallColor(ch, u, v, c, r) {
       const k = (u * 6) % 1 < 0.5 ? 1 : 0.6;
       set(120 * k, 120 * k, 128 * k);
       if (v > 0.4 && v < 0.5) set(200, 30, 30);
+      return;
+    }
+    case 'K': {
+      // Car side: painted body, dark side windows, a chrome trim line, black tyres, headlights at the ends
+      const body = [[138, 31, 31], [42, 74, 122], [216, 216, 208], [58, 58, 58], [106, 122, 74]][hash(c, r) % 5];
+      if (v > 0.84 && (u < 0.2 || u > 0.8)) set(14, 14, 14); // tyres
+      else if (v > 0.9) set(20, 20, 20); // sill shadow
+      else if (v < 0.2 && (u < 0.12 || u > 0.88)) set(255, 232, 160); // headlights
+      else if (v > 0.48 && v < 0.52) set(190, 190, 196); // chrome trim
+      else if (v > 0.26 && v < 0.46 && u > 0.14 && u < 0.86) set(26, 34, 48); // side windows
+      else set(body[0] * 0.92, body[1] * 0.92, body[2] * 0.92);
       return;
     }
     case 'B':
@@ -535,7 +588,7 @@ function wallColor(ch, u, v, c, r) {
       if (v % 0.25 < 0.02) k = 0.55;
       if (u < 0.03 || u > 0.97) k *= 0.7;
       const n = 0.94 + ((hash(c * 3 + Math.floor(u * 8), r * 5 + Math.floor(v * 6)) % 17) / 17) * 0.12;
-      const base = G.level.kind === 'facility' ? [66, 62, 52] : [58, 57, 70];
+      const base = WALL_BASE[G.level.kind] || [58, 57, 70];
       set(base[0] * k * n, base[1] * k * n, base[2] * k * n);
     }
   }
